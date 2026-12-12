@@ -20,6 +20,8 @@ pub const ScreenEntry = packed struct(u16) {
     v_flip: bool = false,
     palette_bank: u4 = 0,
 
+    pub const empty: ScreenEntry = .{};
+
     pub inline fn raw(self: ScreenEntry) u16 {
         return @bitCast(self);
     }

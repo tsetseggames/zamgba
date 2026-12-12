@@ -18,7 +18,7 @@ export var gameHeader linksection(".gba.header") = hal.setupROMHeader(
 // Top 2 rows (y=0, y=1, 16px high) form a solid top status bar.
 // Remaining rows (y=2..31) are transparent (tile 0).
 fn createHudEntries() [1024]engine.ScreenEntry {
-    var entries: [1024]engine.ScreenEntry = @splat(engine.ScreenEntry.fromRaw(0));
+    var entries: [1024]engine.ScreenEntry = @splat(engine.ScreenEntry.empty);
     for (0..2) |y| {
         for (0..30) |x| {
             const tile_idx: u10 = if (y == 0) 2 else 14;
