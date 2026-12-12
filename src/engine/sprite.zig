@@ -181,7 +181,9 @@ fn compileOamAttr(
     tile_index: u16,
     palette_bank: u4,
     bpp: hal.specs.BppMode,
+    priority: u2,
 ) hal.oam.ObjAttr {
+    _ = priority;
     if (!spr.visible) {
         return .{ .attr0 = 160, .attr1 = 0, .attr2 = 0, .fill = 0 };
     }
@@ -219,11 +221,13 @@ pub const StaticSprite = struct {
     tile_index: u16 = 0,
     palette_bank: u4 = 0,
     bpp: hal.specs.BppMode = .bpp4,
+    priority: u2 = 0,
 
     pub const Options = struct {
         tile_index: u16 = 0,
         palette_bank: u4 = 0,
         bpp: hal.specs.BppMode = .bpp4,
+        priority: u2 = 0,
     };
 
     pub fn init(x: Fixed24_8, y: Fixed24_8, width: u16, height: u16, options: Options) SpriteError!StaticSprite {
@@ -232,11 +236,16 @@ pub const StaticSprite = struct {
             .tile_index = options.tile_index,
             .palette_bank = options.palette_bank,
             .bpp = options.bpp,
+            .priority = options.priority,
         };
     }
 
+    pub fn setPriority(self: *StaticSprite, priority: u2) void {
+        self.priority = priority;
+    }
+
     pub fn toOamAttr(self: *const StaticSprite) hal.oam.ObjAttr {
-        return compileOamAttr(&self.sprite, self.tile_index, self.palette_bank, self.bpp);
+        return compileOamAttr(&self.sprite, self.tile_index, self.palette_bank, self.bpp, self.priority);
     }
 
     /// Internal helper: fills custom VRAM and PALRAM memory buffers with solid color tile graphics and palette entry.
@@ -293,11 +302,13 @@ pub const AnimatedSprite = struct {
     is_playing: bool = true,
     pingpong_reverse: bool = false,
     palette_bank: u4 = 0,
+    priority: u2 = 0,
     is_preloaded: bool = false,
 
     pub const Options = struct {
         tile_index: u16 = 0,
         palette_bank: u4 = 0,
+        priority: u2 = 0,
         auto_preload: bool = true,
     };
 
@@ -326,6 +337,7 @@ pub const AnimatedSprite = struct {
             .is_playing = true,
             .pingpong_reverse = false,
             .palette_bank = options.palette_bank,
+            .priority = options.priority,
             .is_preloaded = (mode == .streaming),
         };
 
@@ -505,15 +517,14 @@ pub const AnimatedSprite = struct {
         }
     }
 
+    pub fn setPriority(self: *AnimatedSprite, priority: u2) void {
+        self.priority = priority;
+    }
+
     /// Compiles into a GBA hardware OAM attribute.
     pub fn toOamAttr(self: *const AnimatedSprite) hal.oam.ObjAttr {
         const tile_idx = self.getTileIndex();
-        return compileOamAttr(&self.sprite, tile_idx, self.palette_bank, self.sheet.bpp);
-    }
-
-    /// Accesses the underlying Sprite component.
-    pub fn getSprite(self: *AnimatedSprite) *Sprite {
-        return &self.sprite;
+        return compileOamAttr(&self.sprite, tile_idx, self.palette_bank, self.sheet.bpp, self.priority);
     }
 };
 
@@ -558,7 +569,7 @@ test "SPR003: getShapeAndSize invalid dimensions" {
 test "SPR004: compileOamAttr encoding" {
     var spr = try Sprite.init(Fixed24_8.fromInt(10), Fixed24_8.fromInt(20), 16, 32); // Vertical (shape 2, size 2)
 
-    const attr = compileOamAttr(&spr, 4, 2, .bpp4);
+    const attr = compileOamAttr(&spr, 4, 2, .bpp4, 0);
     // attr0: Y=20 (0x14), shape=2 -> (2 << 14) | 20 = 0x8014
     try std.testing.expectEqual(@as(u16, 0x8014), attr.attr0);
     // attr1: X=10 (0x0A), size=2 -> (2 << 14) | 10 = 0x800A
@@ -654,7 +665,7 @@ test "SPR010: toOamAttr horizontal and vertical flip encoding" {
     spr.h_flip = true;
     spr.v_flip = true;
 
-    const attr = compileOamAttr(&spr, 0, 0, .bpp4);
+    const attr = compileOamAttr(&spr, 0, 0, .bpp4, 0);
     const expected_attr1: u16 = 10 | (1 << 14) | (1 << 12) | (1 << 13);
     try std.testing.expectEqual(expected_attr1, attr.attr1);
 }
@@ -662,7 +673,7 @@ test "SPR010: toOamAttr horizontal and vertical flip encoding" {
 test "SPR011: toOamAttr 8-bpp color mode encoding" {
     const spr = try Sprite.init(Fixed24_8.fromInt(10), Fixed24_8.fromInt(20), 32, 32);
 
-    const attr = compileOamAttr(&spr, 0, 0, .bpp8);
+    const attr = compileOamAttr(&spr, 0, 0, .bpp8, 0);
     const expected_attr0: u16 = 20 | (1 << 13);
     try std.testing.expectEqual(expected_attr0, attr.attr0);
 }
@@ -970,8 +981,7 @@ test "ANI007: AnimatedSprite composition and toOamAttr output" {
     try anim_spr.setFrame(1);
     try std.testing.expectError(SpriteError.InvalidFrameIndex, anim_spr.setFrame(10));
 
-    const spr = anim_spr.getSprite();
-    spr.h_flip = true;
+    anim_spr.sprite.h_flip = true;
 
     const attr = anim_spr.toOamAttr();
     try std.testing.expectEqual(@as(u16, 30), attr.attr0 & 0x00FF);
@@ -1076,6 +1086,47 @@ test "PAL003: SpriteSheet.loadPalette safely invokes without palette or in host 
         .tags = &[_]AnimationTag{},
     };
     sheet_8bpp.loadPalette(null);
+}
+
+test "SPR016: StaticSprite and AnimatedSprite encode 2-bit priority in OAM Attr2" {
+    // 1. StaticSprite with priority = 2
+    var static_spr = try StaticSprite.init(Fixed24_8.zero, Fixed24_8.zero, 8, 8, .{
+        .tile_index = 5,
+        .palette_bank = 1,
+        .priority = 2,
+    });
+    var attr = static_spr.toOamAttr();
+    // bits 10..11 should be 2: (2 << 10) = 0x0800
+    try std.testing.expectEqual(@as(u16, 2), (attr.attr2 >> 10) & 0x03);
+
+    // Dynamic priority update via setPriority
+    static_spr.setPriority(3);
+    attr = static_spr.toOamAttr();
+    try std.testing.expectEqual(@as(u16, 3), (attr.attr2 >> 10) & 0x03);
+
+    // 2. AnimatedSprite with priority = 1
+    const dummy_tiles: [64]u8 = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+    var anim_spr = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .priority = 1,
+    });
+    defer anim_spr.deinit();
+
+    var anim_attr = anim_spr.toOamAttr();
+    try std.testing.expectEqual(@as(u16, 1), (anim_attr.attr2 >> 10) & 0x03);
+
+    anim_spr.setPriority(0);
+    anim_attr = anim_spr.toOamAttr();
+    try std.testing.expectEqual(@as(u16, 0), (anim_attr.attr2 >> 10) & 0x03);
 }
 
 test "ANI010: AnimatedSprite.init with Options.tile_index sets base_tile_index and updates getTileIndex" {

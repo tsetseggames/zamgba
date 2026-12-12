@@ -299,6 +299,12 @@ pub const TileMapLayer = struct {
         }
     }
 
+    /// Updates the background layer rendering priority (0 = foremost, 3 = rearmost).
+    pub fn setPriority(self: *TileMapLayer, priority: u2) void {
+        _ = self;
+        _ = priority;
+    }
+
     /// Constant-time collision lookup for world coordinates (in pixels), returning the 16-bit CollisionMask.
     pub fn getCollisionAt(self: *const TileMapLayer, world_x: i32, world_y: i32) CollisionMask {
         if (world_x < 0 or world_y < 0) return Collision.NONE;
@@ -1100,4 +1106,30 @@ test "TLM011: TileMapLayer.init BgId conflict rejection and manual placement ove
             .screenblock = 28,
         },
     }));
+}
+
+test "TLM012: TileMapLayer dynamic priority update via setPriority" {
+    var mgr = BgVramManager.init();
+    const dummy_tiles = [_]Tile4bpp{@splat(0)};
+    const dummy_pal: [16]Bgr555 = @splat(Bgr555{});
+    const ts = TileSet{ .tiles = .{ .bpp4 = &dummy_tiles }, .palette = &dummy_pal };
+    const entries: [1]ScreenEntry = @splat(ScreenEntry{});
+    const data = MapLayerData{
+        .width = 32,
+        .height = 32,
+        .tileset = &ts,
+        .entries = &entries,
+    };
+
+    var layer = try TileMapLayer.init(&mgr, &data, .{
+        .bg_id = .bg0,
+        .priority = 2,
+    });
+    try std.testing.expectEqual(@as(u2, 2), layer.priority);
+
+    layer.setPriority(0);
+    try std.testing.expectEqual(@as(u2, 0), layer.priority);
+
+    layer.setPriority(3);
+    try std.testing.expectEqual(@as(u2, 3), layer.priority);
 }

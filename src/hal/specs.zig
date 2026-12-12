@@ -147,3 +147,8 @@ pub const Tile = struct {
     pub const SOLID_COLOR_1_PATTERN_4BPP: u16 = 0x1111;
     pub const TOTAL_OBJ_TILES: u16 = MemorySections.OBJ_VRAM_SIZE_BYTES / BYTES_4BPP; // 1024
 };
+
+pub const Oam = struct {
+    pub const TOTAL_SPRITES: usize = 128;
+    pub const ENTRY_SIZE_BYTES: usize = 8;
+};
