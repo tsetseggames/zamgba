@@ -183,7 +183,6 @@ fn compileOamAttr(
     bpp: hal.specs.BppMode,
     priority: u2,
 ) hal.oam.ObjAttr {
-    _ = priority;
     if (!spr.visible) {
         return .{ .attr0 = 160, .attr1 = 0, .attr2 = 0, .fill = 0 };
     }
@@ -205,7 +204,8 @@ fn compileOamAttr(
 
     const attr0: u16 = y_hw | (shape_size.shape << 14) | bpp_bit;
     const attr1: u16 = x_hw | (shape_size.size << 14) | h_flip_bit | v_flip_bit;
-    const attr2: u16 = (tile_index & 0x03FF) | (@as(u16, palette_bank & 0x0F) << 12);
+    const priority_bits: u16 = (@as(u16, priority) & hal.oam.Priority.MASK) << hal.oam.Priority.SHIFT;
+    const attr2: u16 = (tile_index & 0x03FF) | priority_bits | (@as(u16, palette_bank & 0x0F) << 12);
 
     return .{
         .attr0 = attr0,

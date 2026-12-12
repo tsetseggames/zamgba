@@ -301,8 +301,8 @@ pub const TileMapLayer = struct {
 
     /// Updates the background layer rendering priority (0 = foremost, 3 = rearmost).
     pub fn setPriority(self: *TileMapLayer, priority: u2) void {
-        _ = self;
-        _ = priority;
+        self.priority = priority;
+        hal.display.setBgPriority(self.bg_id, priority);
     }
 
     /// Constant-time collision lookup for world coordinates (in pixels), returning the 16-bit CollisionMask.

@@ -83,13 +83,9 @@ pub const UiSprite = struct {
 
     /// Compiles into a GBA hardware OAM attribute directly in screen space.
     pub fn toOamAttr(self: UiSprite) hal.oam.ObjAttr {
-        // Red phase stub: return empty
-        _ = self;
-        return .{
-            .attr0 = 0,
-            .attr1 = 0,
-            .attr2 = 0,
-            .fill = 0,
+        return switch (self.target) {
+            .static => |s| s.toOamAttr(),
+            .animated => |a| a.toOamAttr(),
         };
     }
 };

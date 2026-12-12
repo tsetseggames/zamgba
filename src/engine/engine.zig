@@ -160,9 +160,8 @@ pub fn drawSprite(spr: anytype) void {
 /// Bypasses Camera2D viewport translation and frustum culling.
 pub fn drawUi(ui: UiSprite) void {
     if (sprite_count >= hal.oam.TOTAL_SPRITES) return;
-
-    // Stub for TDD Red Phase: do nothing
-    _ = ui;
+    shadow_oam[sprite_count] = ui.toOamAttr();
+    sprite_count += 1;
 }
 
 /// Starts the game loop using the global engine singleton.
@@ -265,6 +264,7 @@ test "ENG010: engine.drawUi stages UiSprite to shadow OAM bypassing active camer
 
     // 2. Calling drawUi on ui_spr must NOT be culled and must be staged directly to shadow_oam
     const ui_spr = ui_sprite.uiSprite(&static_spr);
+    ui_spr.setScreenPos(25, 15);
 
     drawUi(ui_spr);
     try std.testing.expectEqual(@as(usize, 1), sprite_count);
