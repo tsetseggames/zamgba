@@ -51,7 +51,7 @@ const Game = struct {
         engine.log.debug("Player streaming sprite initialized (frames: {d})", .{broom.sheet.frame_count});
 
         // 2. Configure collision layers on the underlying Sprite
-        const spr = player_anim.getSprite();
+        const spr = &player_anim.sprite;
         spr.layer = Collision.layer(0); // Layer 0: Player
         spr.mask = Collision.layer(1); // Mask: Enemy
 
@@ -99,7 +99,7 @@ const Game = struct {
             PLAYER_START_Y,
         });
 
-        const spr = self.player.getSprite();
+        const spr = &self.player.sprite;
         spr.aabb.x = Fixed24_8.fromInt(PLAYER_START_X);
         spr.aabb.y = Fixed24_8.fromInt(PLAYER_START_Y);
         spr.velocity_x = Fixed24_8.zero;
@@ -123,7 +123,7 @@ const Game = struct {
         var vx = Fixed24_8.zero;
         var vy = Fixed24_8.zero;
 
-        const player_spr = self.player.getSprite();
+        const player_spr = &self.player.sprite;
 
         if (self.input.isPressed(.Left)) {
             vx = vx.sub(PLAYER_SPEED);

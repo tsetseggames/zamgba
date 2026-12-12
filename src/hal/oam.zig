@@ -11,6 +11,13 @@ pub const ObjAttr = packed struct {
     fill: u16, // padding / affine index
 };
 
+pub const Priority = struct {
+    pub const SHIFT: u4 = 10;
+    pub const MASK: u16 = 0x03;
+};
+
+pub const TOTAL_SPRITES: usize = specs.Oam.TOTAL_SPRITES;
+
 /// OAM Object Shapes (attr0 bits 14-15)
 pub const Shape = struct {
     pub const SQUARE: u16 = 0;
@@ -136,4 +143,16 @@ test "OAM001: SpriteSize toShape and toSize mapping" {
     try std.testing.expectEqual(Size.SIZE_2, SpriteSize.size_16x32.toSize());
     try std.testing.expectEqual(Shape.VERTICAL, SpriteSize.size_32x64.toShape());
     try std.testing.expectEqual(Size.SIZE_3, SpriteSize.size_32x64.toSize());
+}
+
+test "OAM002: OAM hardware specifications and capacity constants" {
+    try std.testing.expectEqual(@as(usize, 128), TOTAL_SPRITES);
+    try std.testing.expectEqual(@as(usize, 128), specs.Oam.TOTAL_SPRITES);
+    try std.testing.expectEqual(@as(usize, 8), specs.Oam.ENTRY_SIZE_BYTES);
+    try std.testing.expectEqual(@as(usize, specs.MemorySections.OARAM_SIZE_BYTES), specs.Oam.TOTAL_SPRITES * specs.Oam.ENTRY_SIZE_BYTES);
+}
+
+test "OAM003: Priority bitshift and mask constants" {
+    try std.testing.expectEqual(@as(u4, 10), Priority.SHIFT);
+    try std.testing.expectEqual(@as(u16, 0x03), Priority.MASK);
 }

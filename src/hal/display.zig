@@ -207,6 +207,19 @@ pub fn setBgControl(bg: BgId, control: BgControl) void {
     }
 }
 
+/// Dynamically updates the rendering priority (0..3) for the given background layer.
+pub fn setBgPriority(bg: BgId, priority: u2) void {
+    if (is_gba_target) {
+        const reg = switch (bg) {
+            .bg0 => MemorySections.REG_BG0CNT,
+            .bg1 => MemorySections.REG_BG1CNT,
+            .bg2 => MemorySections.REG_BG2CNT,
+            .bg3 => MemorySections.REG_BG3CNT,
+        };
+        reg.* = (reg.* & ~@as(u16, 0x0003)) | @as(u16, priority);
+    }
+}
+
 /// Test flag tracking whether clearBgVram has been invoked (for host unit test verification).
 pub var bg_vram_cleared: bool = false;
 

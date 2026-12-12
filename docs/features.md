@@ -54,14 +54,14 @@ The Zamgba SDK provides high-level APIs for 2D games on the Game Boy Advance. It
 The goal of v0.4.0 is to give developers all necessary tools to produce a complete, polished mini-game featuring an intro title sequence, dialogue scenes, in-game UI/HUD, and multi-scene gameplay with automated hardware verification.
 
 ### 3.1 Screen-Space UI & HUD Subsystem
-- **API**: `engine.drawSpriteUi(sprite: *Sprite, screen_x: i16, screen_y: i16, opts: SpriteOptions) void`
+- [x] **API**: `engine.drawUi(ui: UiSprite) void` (constructed via `engine.uiSprite(&sprite)`)
 - **Behavior**:
   - Directly maps sprite coordinates to screen space ($[0, 239] \times [0, 159]$), completely bypassing `Camera2D` viewport translation and frustum culling.
   - Allows rendering health hearts, status bars, ammo counters, dialogue portraits, and cursor pointers while the game world camera scrolls freely.
 - **Demo**: `demo/engine/hud_sprite.zig`.
 
 ### 3.2 2-Bit Hardware Rendering Priority
-- **Hardware Mapping**: GBA PPU 2-bit priority (`priority: u2`, $0 = \text{top/foreground}$, $3 = \text{bottom/background}$).
+- [x] **Hardware Mapping**: GBA PPU 2-bit priority (`priority: u2`, $0 = \text{top/foreground}$, $3 = \text{bottom/background}$).
 - **Sprites**: Configured via `priority: u2` in `SpriteOptions` and encoded into OAM Attribute 2 bits 10–11 (`OBJ_PRIORITY`).
 - **TileMaps**: Configured in `TileMapLayer` options and written to `REG_BGxCNT` bits 0–1 (`BG_PRIORITY`).
 - **Depth Layering Hierarchy**:
@@ -117,8 +117,8 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
 
 ### 3.8 Target Demo ROMs & Prototype Deprecation
 - `demo/hal/mode4_pageflip.zig`: 256-color Mode 4 title screen with hardware page flipping.
-- `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
-- `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
+- [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
+- [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - `demo/game/tsetseg_quest.zig`: Flagship playable prologue mini-game uniting title screen, hardware fade, dialogue box, HUD, camera, kinematics, and collision.
 - Formally retire deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 

@@ -1,3 +1,4 @@
+const std = @import("std");
 const hal = @import("zamgba-hal");
 
 pub const sprite_mod = @import("sprite.zig");
@@ -10,6 +11,9 @@ pub const AnimationDirection = sprite_mod.AnimationDirection;
 pub const AnimationMode = sprite_mod.AnimationMode;
 pub const SpriteError = sprite_mod.SpriteError;
 pub const palette = @import("palette.zig");
+pub const ui_sprite = @import("ui_sprite.zig");
+pub const UiSprite = ui_sprite.UiSprite;
+pub const uiSprite = ui_sprite.uiSprite;
 
 pub const tilemap = @import("tilemap.zig");
 pub const ScreenEntry = tilemap.ScreenEntry;
@@ -31,7 +35,7 @@ pub const CameraLimits = camera.CameraLimits;
 pub const DragMargin = camera.DragMargin;
 
 pub var active_camera: ?*Camera2D = null;
-pub var shadow_oam: [128]hal.oam.ObjAttr = undefined;
+pub var shadow_oam: [hal.oam.TOTAL_SPRITES]hal.oam.ObjAttr = undefined;
 pub var sprite_count: usize = 0;
 pub var is_initialized: bool = false;
 
@@ -129,11 +133,11 @@ pub fn drawSprite(spr: anytype) void {
 
     const aabb: physics.AABB = switch (TargetType) {
         StaticSprite => spr.sprite.aabb,
-        AnimatedSprite => spr.getSprite().aabb,
+        AnimatedSprite => spr.sprite.aabb,
         else => @compileError("engine.drawSprite only accepts *StaticSprite or *AnimatedSprite, found: " ++ @typeName(TargetType)),
     };
 
-    if (sprite_count >= 128) return; // GBA hardware limit
+    if (sprite_count >= hal.oam.TOTAL_SPRITES) return; // GBA hardware limit
 
     if (active_camera) |cam| {
         if (!cam.isAABBVisible(aabb)) return;
@@ -149,6 +153,14 @@ pub fn drawSprite(spr: anytype) void {
     }
 
     shadow_oam[sprite_count] = spr.toOamAttr();
+    sprite_count += 1;
+}
+
+/// Registers a screen-space UI sprite to be rendered in the current frame.
+/// Bypasses Camera2D viewport translation and frustum culling.
+pub fn drawUi(ui: UiSprite) void {
+    if (sprite_count >= hal.oam.TOTAL_SPRITES) return;
+    shadow_oam[sprite_count] = ui.toOamAttr();
     sprite_count += 1;
 }
 
@@ -203,7 +215,6 @@ test {
 }
 
 test "ENG001: Engine singleton initHardware and drawSprite staging" {
-    const std = @import("std");
     initHardware();
     try std.testing.expect(is_initialized);
     try std.testing.expectEqual(@as(usize, 0), sprite_count);
@@ -221,7 +232,6 @@ test "ENG001: Engine singleton initHardware and drawSprite staging" {
 }
 
 test "ENG002: Engine setForcedBlank and isForcedBlank proxy to display" {
-    const std = @import("std");
     hal.display.value = 0;
 
     try std.testing.expect(!isForcedBlank());
@@ -232,4 +242,33 @@ test "ENG002: Engine setForcedBlank and isForcedBlank proxy to display" {
     setForcedBlank(false);
     try std.testing.expect(!isForcedBlank());
     try std.testing.expect(!hal.display.isForcedBlank());
+}
+
+test "ENG010: engine.drawUi stages UiSprite to shadow OAM bypassing active camera culling" {
+    initHardware();
+
+    const Fixed24_8 = @import("physics/physics.zig").Fixed24_8;
+
+    // Setup an active camera located far away in world space (x=5000, y=5000)
+    var cam = Camera2D.init(Fixed24_8.fromInt(5000), Fixed24_8.fromInt(5000));
+    setCamera(&cam);
+
+    var static_spr = try StaticSprite.init(Fixed24_8.fromInt(0), Fixed24_8.fromInt(0), 16, 16, .{
+        .tile_index = 2,
+        .palette_bank = 1,
+    });
+
+    // 1. Calling standard drawSprite on static_spr should be culled because world pos (0,0) is outside camera (5000,5000)
+    drawSprite(&static_spr);
+    try std.testing.expectEqual(@as(usize, 0), sprite_count);
+
+    // 2. Calling drawUi on ui_spr must NOT be culled and must be staged directly to shadow_oam
+    const ui_spr = ui_sprite.uiSprite(&static_spr);
+    ui_spr.setScreenPos(25, 15);
+
+    drawUi(ui_spr);
+    try std.testing.expectEqual(@as(usize, 1), sprite_count);
+    try std.testing.expectEqual(@as(u16, 15), shadow_oam[0].attr0 & 0x00FF);
+    try std.testing.expectEqual(@as(u16, 25), shadow_oam[0].attr1 & 0x01FF);
+    try std.testing.expectEqual(@as(u16, 0), (shadow_oam[0].attr2 >> 10) & 0x03);
 }

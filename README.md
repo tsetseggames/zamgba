@@ -356,8 +356,8 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Display forced blanking (`DCNT_FB`) and safe VRAM wiping preventing screen tearing during level transitions
   - [x] Interactive multi-level transition demo ROM (`level_reload.gba`) demonstrating clean VRAM teardown and reloading
 - **Version 0.4.0**: *UI/HUD, Typography, Scene Transitions, & AI Agent Tooling*
-  - [ ] Screen-space UI/HUD sprite rendering (`engine.drawSpriteUi`) bypassing camera translation and frustum culling
-  - [ ] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
+  - [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
+  - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
   - [ ] Bitmap Font typography & dialogue text box pipeline (8x8 tile fonts, typewriter effect, text pagination)
   - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
   - [ ] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
