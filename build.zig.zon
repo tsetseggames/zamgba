@@ -1,6 +1,6 @@
 .{
     .name = .zamgba,
-    .version = "0.3.2",
+    .version = "0.4.0-dev",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x56837b6994edf0db,
     .dependencies = .{},

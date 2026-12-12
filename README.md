@@ -110,8 +110,8 @@ Instead of manually slicing spritesheets or writing hardcoded frame offsets, `zu
 - Automatically packs 8×8 GBA tiles and slices frame tags.
 - Supports both static ROM-to-VRAM preloading and real-time VRAM tile streaming via VBlank DMA.
 - **Explore Demos**:
-  - [`demo/engine/flappy_tsetseg.zig`](demo/engine/flappy_tsetseg.zig) (Static all-frame VRAM preloading)
-  - [`demo/engine/flappy_tsetseg_streaming.zig`](demo/engine/flappy_tsetseg_streaming.zig) (DMA-driven single-slot VRAM streaming)
+  - [`demo/engine/sprite_animation_static.zig`](demo/engine/sprite_animation_static.zig) (Static all-frame VRAM preloading)
+  - [`demo/engine/sprite_animation_streaming.zig`](demo/engine/sprite_animation_streaming.zig) (DMA-driven single-slot VRAM streaming)
 
 ### LDtk Level Editor & TileMap Pipeline
 Level design is performed in **[LDtk](https://ldtk.io)** (2D Level Designer) rather than legacy grid editors:
@@ -353,30 +353,40 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
 - **Version 0.3.2** (Current): *Automated VRAM Management & Level Transition Pipeline*
   - [x] Automated Background VRAM layout manager (`BgVramManager`) with automatic CBB/SBB packing and tileset deduplication ([#43](https://github.com/tsetseggames/zamgba/issues/43))
   - [x] Zero-magic `TileMapLayer.init` API abstracting hardware memory layout and preventing allocation conflicts
-  - [ ] Display forced blanking (`DCNT_FB`) and safe VRAM wiping preventing screen tearing during level transitions
-  - [ ] Interactive multi-level transition demo ROM (`level_reload.gba`) demonstrating clean VRAM teardown and reloading
-- **Version 0.4.0**: *UI/HUD Layers & Sprite Priority*
-  - [ ] Screen-space UI/HUD sprite rendering (`engine.drawSpriteUi`)
-  - [ ] Sprite rendering priority control (`priority: u2` in OAM Attr2)
-  - [ ] TileMap background layer depth priority
-  - [ ] Bitmap Font typography & dialogue text box pipeline
-  - [ ] Automated dynamic palette bank allocation (`PaletteAllocator`)
-- **Version 0.5.0**: *Cartridge Save Data*
-  - [ ] SRAM / Flash cartridge save state read and write API
-- **Version 0.6.0**: *Chiptune Audio (PSG)*
-  - [ ] Chiptune-to-code asset conversion tool (`duu`)
-  - [ ] GBA PSG hardware sound channels (Tone, Sweep, Noise) playback
-- **Version 0.7.0**: *Direct Audio (PCM)*
-  - [ ] WAV/PCM audio conversion pipeline
-  - [ ] DMA-driven Direct Audio PCM dual-channel playback
-- **Version 0.8.0**: *Affine Transformations*
+  - [x] Display forced blanking (`DCNT_FB`) and safe VRAM wiping preventing screen tearing during level transitions
+  - [x] Interactive multi-level transition demo ROM (`level_reload.gba`) demonstrating clean VRAM teardown and reloading
+- **Version 0.4.0**: *UI/HUD, Typography, Scene Transitions, & AI Agent Tooling*
+  - [ ] Screen-space UI/HUD sprite rendering (`engine.drawSpriteUi`) bypassing camera translation and frustum culling
+  - [ ] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
+  - [ ] Bitmap Font typography & dialogue text box pipeline (8x8 tile fonts, typewriter effect, text pagination)
+  - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
+  - [ ] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
+  - [ ] Automated dynamic palette bank allocation (`PaletteAllocator`) & static sprite VRAM slot allocation
+  - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
+  - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
+  - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), and Flagship Prologue Showcase (`tsetseg_quest`)
+  - [ ] Formally retire deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
+- **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
+  - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
+  - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
+  - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)
+- **Version 0.6.0**: *Chiptune Audio (PSG) & Dynamic Terrain Physics*
+  - [ ] PSG 4-channel hardware sound synthesizer (Tone, Sweep, Noise) & `duu` chiptune asset compiler
+  - [ ] Dynamic runtime tilemap mutation (destructible blocks, opening doors, animated tiles)
+  - [ ] Advanced platformer kinematics (slopes, one-way pass-through platforms, trigger zones)
+- **Version 0.7.0**: *Direct Audio (PCM) & Hardware Windowing*
+  - [ ] Direct Sound dual-channel 8-bit PCM audio DMA streaming & priority sound effect mixer
+  - [ ] Hardware screen windowing (`WIN0`, `WIN1`, `WINOBJ`) for circular spotlight, torch, and iris wipe effects
+  - [ ] Alpha color blending and translucency effects
+- **Version 0.8.0**: *Affine Transformations & Scaling*
   - [ ] Fixed-point Sin/Cos trigonometric lookup table (LUT)
   - [ ] 32-slot OAM affine transformation matrix allocator
-  - [ ] Sprite rotation and scaling API
-- **Version 1.0.0**: *2D Platformer Engine Showcase*
-  - [ ] Comprehensive platformer demo featuring physics, enemies, audio, and levels (*Tsetseg's Quest*)
-- **Version 2.0.0**: *Pseudo-3D Engine*
-  - [ ] Pseudo-3D raster rendering (Mode 7 style ground planes, raycasting)
+  - [ ] Dynamic sprite rotation, scaling, and expanded bounding box calculation
+  - [ ] Mode 1 / 2 affine background layer rotation and scaling
+- **Version 1.0.0**: *Commercial-Grade Action-RPG Showcase*
+  - [ ] Complete *Tsetseg's Quest* ARPG game featuring multi-room dungeons, boss battles, audio, and save state
+- **Version 2.0.0**: *Pseudo-3D Raster Engine*
+  - [ ] Mode 7 perspective plane projection & Raycasting engine
 - **Post-1.0.0**:
   - [ ] Dynamic multi-channel software audio mixer & real-time tracker module playback (`.xm`)
 
