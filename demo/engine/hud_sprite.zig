@@ -25,18 +25,16 @@ const Game = struct {
     pub fn init() !Game {
         engine.log.info("HUD Sprite Demo: Starting init", .{});
 
-        // 1. Load player sprite palette into OBJ Palette RAM (bank 0)
-        broom.sheet.loadPalette(null);
-
-        // 2. Configure Background layer (BG1, priority 2)
+        // 1. Configure Background layer (BG1, priority 2)
         var vram_mgr = engine.BgVramManager.init();
         const bg = try engine.TileMapLayer.init(&vram_mgr, &large_dirt_map.Level_0_Background_data, .{
             .bg_id = .bg1,
             .priority = 2,
         });
 
-        // 3. Initialize player AnimatedSprite (flying broom in world space)
+        // 2. Initialize player AnimatedSprite (flying broom in world space)
         // Broom uses 8-bpp 32x32 tiles spanning tile indices 0..255.
+        // Its palette is automatically allocated and uploaded by the engine.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
@@ -46,7 +44,7 @@ const Game = struct {
         );
         try player_spr.setAnimation("flying");
 
-        // 4. Initialize 3 screen-space HUD StaticSprites in top-right: (190, 8), (204, 8), (218, 8)
+        // 3. Initialize 3 screen-space HUD StaticSprites in top-right: (190, 8), (204, 8), (218, 8)
         // We use tile index 300 (above the broom's 0..255 range) and palette bank 1.
         // All 3 hearts can share the same tile graphic in VRAM.
         const HUD_TILE_INDEX: u16 = 300;
@@ -69,7 +67,7 @@ const Game = struct {
         // Fill HUD tile with solid RED color in OBJ VRAM and palette bank 1
         try hearts[0].fillSolidColor(Color.RED);
 
-        // 5. Initialize Camera2D with 512x512 world bounds
+        // 4. Initialize Camera2D with 512x512 world bounds
         var cam = engine.Camera2D.init(Fixed24_8.zero, Fixed24_8.zero);
         cam.limits = .{
             .min_x = Fixed24_8.zero,
