@@ -7,6 +7,7 @@ const COLORS_PER_BANK = hal.specs.Palette.COLORS_PER_BANK;
 pub const PaletteError = error{
     OutOfPaletteBanks,
     InvalidBank,
+    PaletteTooLarge,
 };
 
 /// 4-bpp / 8-bpp Object Palette RAM allocator.
@@ -126,10 +127,27 @@ pub const PaletteAllocator = struct {
 
     /// Explicitly overrides and claims a specific 4-bpp bank with the given colors,
     /// bypassing 8-bpp locks or existing allocations for that slot.
-    pub fn overrideBank(self: *PaletteAllocator, bank: u4, colors: []const u16) void {
-        _ = self;
-        _ = bank;
-        _ = colors;
+    ///
+    /// NOTE (GBA Hardware Constraint):
+    /// A single 4-bpp palette bank strictly holds 16 colors (32 bytes). Providing more than
+    /// 16 colors cannot fit into a single hardware bank without corrupting the next bank.
+    /// Therefore, colors.len > COLORS_PER_BANK returns error.PaletteTooLarge.
+    pub fn overrideBank(self: *PaletteAllocator, bank: u4, colors: []const u16) PaletteError!void {
+        if (colors.len > COLORS_PER_BANK) return error.PaletteTooLarge;
+
+        const count = colors.len;
+        @memset(&self.cached_colors[bank], 0);
+        for (colors[0..count], 0..) |col, j| {
+            self.cached_colors[bank][j] = col;
+        }
+        self.is_8bpp_locked[bank] = false;
+        self.ref_counts[bank] = @max(self.ref_counts[bank], 1);
+        if (self.pal_buffer) |buf| {
+            const base_offset = @as(usize, bank) * COLORS_PER_BANK;
+            for (colors[0..count], 0..) |col, j| {
+                buf[base_offset + j] = col;
+            }
+        }
     }
 };
 
@@ -350,7 +368,7 @@ test "PAL011: PaletteAllocator.overrideBank forcibly claims slot, clears 8bpp lo
 
     // Explicitly override Bank 1 with custom 4-bpp palette
     const pal_custom: [16]u16 = @splat(0x7777);
-    alloc.overrideBank(1, &pal_custom);
+    try alloc.overrideBank(1, &pal_custom);
 
     // Bank 1 lock should be cleared, ref_counts updated, and buffer written
     try std.testing.expectEqual(false, alloc.is_8bpp_locked[1]);
@@ -362,4 +380,10 @@ test "PAL011: PaletteAllocator.overrideBank forcibly claims slot, clears 8bpp lo
     const deduped_bank = try alloc.allocBank(&pal_custom);
     try std.testing.expectEqual(@as(u4, 1), deduped_bank);
     try std.testing.expectEqual(@as(u16, 2), alloc.ref_counts[1]);
+}
+
+test "PAL012: PaletteAllocator.overrideBank returns PaletteTooLarge when colors exceed 16" {
+    var alloc = PaletteAllocator.init(null);
+    const too_many_colors: [17]u16 = @splat(0x1234);
+    try std.testing.expectError(error.PaletteTooLarge, alloc.overrideBank(0, &too_many_colors));
 }

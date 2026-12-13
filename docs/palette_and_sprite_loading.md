@@ -140,6 +140,7 @@ In v0.4.0, manual tracking of palette banks and tile offsets becomes completely 
 ```zig
 pub const PaletteError = error{
     OutOfPaletteBanks,
+    PaletteTooLarge,
     InvalidBank,
 };
 
@@ -147,16 +148,20 @@ pub const PaletteAllocator = struct {
     ref_counts: [16]u16 = [_]u16{0} ** 16,
     cached_colors: [16][16]u16 = [_][16]u16{[_]u16{0} ** 16} ** 16,
     is_8bpp_locked: [16]bool = [_]bool{false} ** 16,
-    pal_buffer: [*]volatile u16,
+    pal_buffer: ?[*]volatile u16 = null,
 
-    pub fn init(buffer: [*]volatile u16) PaletteAllocator;
+    pub fn init(buffer: ?[*]volatile u16) PaletteAllocator;
     pub fn reset(self: *PaletteAllocator) void;
 
     /// Allocates or shares a 4-bpp bank for the given 16-color slice.
     pub fn allocBank(self: *PaletteAllocator, colors: []const u16) PaletteError!u4;
 
-    /// Reserves banks starting from bank 0 for an 8-bpp palette slice.
+    /// Reserves banks starting from bank 0 for an 8-bpp palette slice (GBA hardware rule).
     pub fn alloc8Bpp(self: *PaletteAllocator, colors: []const u16) PaletteError!void;
+
+    /// Forcibly overrides an explicit bank with a 16-color slice, unlocking any 8-bpp reservation.
+    /// Strictly limited to a single bank (<= 16 colors); returns error.PaletteTooLarge if colors.len > 16.
+    pub fn overrideBank(self: *PaletteAllocator, bank: u4, colors: []const u16) PaletteError!void;
 
     /// Decrements the reference count of a bank and clears it if zero.
     pub fn freeBank(self: *PaletteAllocator, bank: u4) void;
@@ -194,7 +199,7 @@ enemy.deinit();
 ```
 
 ##### 2. Explicit Escape Hatch (Manual Control)
-If developers require direct control over hardware banks or intentionally wish to alias palettes manually, they provide an explicit bank in `Options`:
+If developers require direct control over hardware banks or intentionally wish to alias/override palettes manually:
 ```zig
 // Manual assignment: completely bypasses the allocator and ref-counting.
 var ui_icon = try engine.AnimatedSprite.init(
@@ -209,6 +214,12 @@ icon_sheet.loadPalette(5);
 
 // ui_icon.deinit() will NOT free Bank 5, leaving it intact.
 ui_icon.deinit();
+
+// Advanced Escape Hatch: Forcibly override a specific bank in the allocator
+// (e.g., claiming Bank 1 even if Bank 1 was locked under an 8-bpp reservation).
+// Note: Limited strictly to single-bank 16-color palettes (GBA hardware boundary).
+// Supplying > 16 colors returns error.PaletteTooLarge.
+try engine.palette_allocator.overrideBank(1, &custom_16_colors);
 ```
 
 ---
