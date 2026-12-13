@@ -18,10 +18,8 @@ const Game = struct {
     input: engine.input.InputState = .{},
 
     pub fn init() !Game {
-        // 1. Load sprite palette into OBJ Palette RAM (8-bpp uses full palette starting at color 0)
-        broom.sheet.loadPalette(null);
-
-        // 2. Initialize AnimatedSprite in .static mode (positioned at screen center: 104, 64)
+        // Initialize AnimatedSprite in .static mode (positioned at screen center: 104, 64)
+        // Palette is automatically allocated by PaletteAllocator.
         // Tile index starts at base 0 in OBJ VRAM.
         var anim_spr = try engine.AnimatedSprite.init(
             &broom.sheet,

@@ -137,3 +137,22 @@ try hal.dma.fill32(.ch3, @as([*]volatile u32, @ptrCast(@alignCast(tile_dest_ptr)
 var attr: hal.oam.ObjAttr = undefined;
 attr.attr2 = tile_index; // Bits 0..9 set the base tile index
 ```
+
+---
+
+## 7. Future Architecture Roadmap (Post-v0.4.0 TODO)
+
+### Limitations of Buddy Allocation for Static Sprites
+While the current zero-heap Buddy Allocator efficiently manages powers-of-two blocks for real-time `.streaming` sprites (where individual dynamic slots must be continuously allocated and freed without fragmentation), using it for `.static` sprites introduces two notable challenges:
+1. **Internal Fragmentation**: Because the Buddy Allocator strictly allocates $2^N$ units, a static sprite with an arbitrary frame and tile count (e.g. 33 tiles) forces a 64-tile allocation, wasting nearly half of the reserved block in the constrained 1024-tile OBJ VRAM space.
+2. **Manual Tile Index Overlap Risks**: If developers bypass automatic allocation and supply manual `options.tile_index` values (as an escape hatch), there is a risk of silent tile collisions if those manually specified slots fall inside the padding of an allocated buddy block.
+
+### Planned Evolution in v0.5.0+: Dual-Track / Segmented VRAM Allocator
+To eliminate internal fragmentation while preserving fast dynamic allocations, the engine will transition to a **Segmented / Dual-Ended VRAM Architecture**:
+- **Static Resident Pool (Linear / Bump Allocator)**:
+  - Serves all permanent scene assets (`.static` animated sprites, static UI, fixed props, font sets).
+  - Packed sequentially with **zero internal fragmentation** ($N$ tiles consume exactly $N$ slots).
+  - Retains whole-scene lifecycle semantics (cleared on `engine.resetScene()`).
+- **Dynamic Transient Pool (Buddy Allocator)**:
+  - Dedicated partitioned memory sub-block reserved for `.streaming` animated frames, dynamic particle sprites, and ephemeral projectiles.
+  - Accommodates rapid, out-of-order allocations and deallocations with XOR-based coalescence.

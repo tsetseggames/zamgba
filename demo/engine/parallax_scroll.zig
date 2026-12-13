@@ -30,10 +30,7 @@ const Game = struct {
     pub fn init() !Game {
         engine.log.info("Parallax Scroll Demo: Starting init", .{});
 
-        // 1. Load sprite palette into OBJ Palette RAM
-        broom.sheet.loadPalette(null);
-
-        // 2. Configure 4 Mode 0 Background layers with automated VRAM allocation
+        // 1. Configure 4 Mode 0 Background layers with automated VRAM allocation
         // All layers share the same tileset, which is automatically assigned to Charblock 0.
         var vram_mgr = engine.BgVramManager.init();
 
@@ -57,7 +54,8 @@ const Game = struct {
             .priority = 0,
         });
 
-        // 3. Initialize player AnimatedSprite in .static mode
+        // 2. Initialize player AnimatedSprite (flying broom) in .static mode
+        // Palette is automatically allocated by PaletteAllocator.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
@@ -67,7 +65,7 @@ const Game = struct {
         );
         try player_spr.setAnimation("flying");
 
-        // 4. Initialize Camera2D with 512x512 world limits
+        // 3. Initialize Camera2D with 512x512 world bounds
         var cam = engine.Camera2D.init(Fixed24_8.zero, Fixed24_8.zero);
         cam.limits = .{
             .min_x = Fixed24_8.zero,

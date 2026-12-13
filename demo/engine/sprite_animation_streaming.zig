@@ -18,10 +18,8 @@ const Game = struct {
     input: engine.input.InputState = .{},
 
     pub fn init() !Game {
-        // 1. Load sprite palette into OBJ Palette RAM
-        broom.sheet.loadPalette(null);
-
-        // 2. Initialize AnimatedSprite in .streaming mode (screen center: 104, 64)
+        // Initialize AnimatedSprite in .streaming mode (screen center: 104, 64)
+        // Palette is automatically allocated by PaletteAllocator.
         // In streaming mode, only 1 frame slot is allocated dynamically in VRAM.
         // Subsequent frames stream asynchronously from ROM into VRAM via DMA during VBlank.
         var anim_spr = try engine.AnimatedSprite.init(
