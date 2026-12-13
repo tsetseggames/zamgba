@@ -123,7 +123,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
 - [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
 - [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - `demo/game/tsetseg_quest.zig`: Flagship playable prologue mini-game uniting title screen, hardware fade, dialogue box, HUD, camera, kinematics, and collision.
-- Formally retire deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
+- [x] Formally retired deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 
 ---
 
