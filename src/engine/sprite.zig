@@ -20,9 +20,8 @@ pub const SpriteError = error{
     TagNotFound,
     InvalidFrameIndex,
     InvalidAnimationMode,
-    OutOfPaletteBanks,
     Unimplemented,
-};
+} || palette.PaletteError;
 
 pub const AnimationDirection = enum(u2) {
     forward = 0,
@@ -326,6 +325,28 @@ pub const AnimatedSprite = struct {
             const alloc_res = vram_allocator.alloc(size, sheet.bpp) catch return error.OutOfVram;
             vram_alloc = alloc_res;
         }
+        errdefer {
+            if (vram_alloc) |alloc_info| {
+                vram_allocator.free(alloc_info) catch {};
+            }
+        }
+
+        var assigned_bank: u4 = 0;
+        var owns_pal = false;
+
+        if (options.palette_bank) |explicit_bank| {
+            assigned_bank = explicit_bank;
+            owns_pal = false;
+        } else if (sheet.palette) |pal| {
+            if (sheet.bpp == .bpp8) {
+                try palette.palette_allocator.alloc8Bpp(pal);
+                assigned_bank = 0;
+                owns_pal = true;
+            } else {
+                assigned_bank = try palette.palette_allocator.allocBank(pal);
+                owns_pal = true;
+            }
+        }
 
         var self = AnimatedSprite{
             .sprite = spr,
@@ -338,10 +359,10 @@ pub const AnimatedSprite = struct {
             .frame_timer = 0,
             .is_playing = true,
             .pingpong_reverse = false,
-            .palette_bank = options.palette_bank orelse 0,
+            .palette_bank = assigned_bank,
             .priority = options.priority,
             .is_preloaded = (mode == .streaming),
-            .owns_palette = false,
+            .owns_palette = owns_pal,
         };
 
         if (mode == .static and options.auto_preload) {
@@ -352,11 +373,21 @@ pub const AnimatedSprite = struct {
         return self;
     }
 
-    /// Releases any allocated VRAM slot back to the VramAllocator.
+    /// Releases any allocated VRAM slot and any auto-allocated palette bank back to their allocators.
     pub fn deinit(self: *AnimatedSprite) void {
         if (self.vram_alloc) |alloc_info| {
             vram_allocator.free(alloc_info) catch {};
             self.vram_alloc = null;
+        }
+        if (self.owns_palette) {
+            if (self.sheet.bpp == .bpp8) {
+                if (self.sheet.palette) |pal| {
+                    palette.palette_allocator.free8Bpp(pal.len);
+                }
+            } else {
+                palette.palette_allocator.freeBank(self.palette_bank);
+            }
+            self.owns_palette = false;
         }
     }
 
