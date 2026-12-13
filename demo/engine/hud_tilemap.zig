@@ -53,27 +53,25 @@ const Game = struct {
     pub fn init() !Game {
         engine.log.info("HUD TileMap Demo: Starting init", .{});
 
-        // 1. Load sprite palette into OBJ Palette RAM
-        broom.sheet.loadPalette(null);
-
-        // 2. Configure Background VRAM Manager
+        // 1. Configure Background VRAM Manager
         var vram_mgr = engine.BgVramManager.init();
 
-        // 3. Configure BG0 as static HUD Layer (priority: 0)
+        // 2. Configure BG0 as static HUD Layer (priority: 0)
         // Uses dedicated top-bar data; remains fixed on screen (scroll stays 0, 0).
         const hud_layer = try engine.TileMapLayer.init(&vram_mgr, &hud_map_data, .{
             .bg_id = .bg0,
             .priority = 0,
         });
 
-        // 4. Configure BG1 as scrolling World Layer (priority: 2)
+        // 3. Configure BG1 as scrolling World Layer (priority: 2)
         // Uses Dirt data; tracks with the camera.
         const world_layer = try engine.TileMapLayer.init(&vram_mgr, &large_dirt_map.Level_0_Dirt_data, .{
             .bg_id = .bg1,
             .priority = 2,
         });
 
-        // 5. Initialize player AnimatedSprite with initial priority = 1
+        // 4. Initialize player AnimatedSprite in .static mode (priority: 1)
+        // Palette is automatically allocated by PaletteAllocator.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,

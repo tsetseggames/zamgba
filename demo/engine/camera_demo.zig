@@ -25,10 +25,7 @@ const Game = struct {
     pub fn init() !Game {
         engine.log.info("Camera Demo: Starting init", .{});
 
-        // 1. Load sprite palette into OBJ Palette RAM
-        broom.sheet.loadPalette(null);
-
-        // 2. Configure single Mode 0 Background layer (512x512 = 64x64 tiles)
+        // 1. Configure single Mode 0 Background layer (512x512 = 64x64 tiles)
         // Automatically manages Charblock and Screenblock allocation.
         var vram_mgr = engine.BgVramManager.init();
         const bg = try engine.TileMapLayer.init(&vram_mgr, &large_dirt_map.Level_0_Background_data, .{
@@ -36,7 +33,8 @@ const Game = struct {
             .priority = 0,
         });
 
-        // 3. Initialize player AnimatedSprite in .static mode
+        // 2. Initialize player AnimatedSprite in .static mode
+        // Palette is automatically allocated by PaletteAllocator.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
@@ -46,7 +44,7 @@ const Game = struct {
         );
         try player_spr.setAnimation("flying");
 
-        // 4. Initialize Camera2D with 512x512 world limits, smooth lerping, and drag margin
+        // 3. Initialize Camera2D with 512x512 world limits, smooth lerping, and drag margin
         var cam = engine.Camera2D.init(Fixed24_8.zero, Fixed24_8.zero);
         cam.limits = .{
             .min_x = Fixed24_8.zero,
