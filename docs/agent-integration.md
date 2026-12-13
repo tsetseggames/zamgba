@@ -93,9 +93,22 @@ To minimize maintenance overhead for solo developers while maximizing cross-agen
 `mergen` accepts CLI flags and emits structured JSON output for consumption by agents.
 
 ### 5.1. VRAM Topology & Collision Engine (`mergen vram`)
-- **Inputs**: Display Mode (`0`–`5`), Background configurations (Charblock base 0–3, Screenblock base 0–31, tile counts, 4bpp/8bpp, map size: 32x32, 64x32, etc.), Sprite counts.
-- **Logic**: Calculates physical address ranges `[start, end)` for all declared character and screen blocks.
-- **Output**: JSON map indicating memory utilization percentages and **explicit overlap conflicts** (e.g., Background 0 tile data overrunning into Background 1 tilemap data).
+- **Inputs**: Display Mode (`0`–`5`), Background layer declarations (Charblock base 0–3, Screenblock base 0–31, tile counts, 4bpp/8bpp, map dimensions: 32x32, 64x32, 32x64, 64x64), Sprite declarations (static resident tile footprints, streaming pool size, explicit vs auto-allocated tile offsets).
+- **Core Auditing Capabilities**:
+  1. **Background CBB vs. SBB Overlap Detection**:
+     - Mode 0/1/2 shares the lower 64 KB of VRAM (`0x06000000`–`0x0600FFFF`) between Character Blocks (CBB 0..3, 16 KB each) and Screen Blocks (SBB 0..31, 2 KB each).
+     - Calculates exact interval $[CBB_{start}, CBB_{start} + \text{tile\_count} \times \text{bytes\_per\_tile})$ and detects intersection against any assigned $SBB_k$ ($[0x06000000 + k \times 2048, 0x06000000 + (k + 1) \times 2048)$), reporting graphics or map data overrun errors.
+  2. **Multi-Layer Background Address Collision**:
+     - Verifies that overlapping SBB ranges across multiple active BG layers (BG0–BG3) do not clash (e.g. multi-screen maps spanning 2 or 4 contiguous SBBs).
+  3. **OBJ VRAM Physical Boundary Enforcement**:
+     - Validates that total sprite tile usage within the upper 32 KB (`0x06010000`–`0x06017FFF`) does not exceed the hardware limit of 1024 base 32-byte slot units (512 for 8bpp).
+     - Audits every sprite to ensure $[tile\_index, tile\_index + tile\_count) \le 1024$.
+  4. **Static vs. Dynamic Buddy Slot Collision & Dead-Zone Auditing**:
+     - When manual `tile_index` escape hatches are used alongside automated Buddy allocations, performs mathematical set intersection to ensure manual slots do not land inside active Buddy blocks.
+     - Reports internal fragmentation "dead zones" caused by power-of-two buddy order rounding (e.g. 33 tiles occupying an order-6 64-tile block) to prevent developers from accidentally writing into padded space that may later be coalesced and corrupted.
+  5. **Bitmap Mode Frame Buffer Boundaries**:
+     - In Mode 4 double-buffering, verifies that Page 0 (`0x06000000`–`0x06009FFF`) and Page 1 (`0x0600A000`–`0x06013FFF`) do not collide with sprite VRAM allocations.
+- **Output**: JSON report with memory utilization percentages per block, ASCII visual memory map, and a structured array of detected warnings and hard collision errors with line-number references.
 
 ### 5.2. ELF Section Sizer (`mergen elf`)
 - **Inputs**: Path to the compiled game ELF binary (e.g., `zig-out/bin/mygame`).

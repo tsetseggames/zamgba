@@ -361,13 +361,15 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [ ] Bitmap Font typography & dialogue text box pipeline (8x8 tile fonts, typewriter effect, text pagination)
   - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
-  - [ ] Automated dynamic palette bank allocation (`PaletteAllocator`) & static sprite VRAM slot allocation
+  - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
+  - [ ] Automated static sprite VRAM slot allocation using Buddy allocator
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
   - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), and Flagship Prologue Showcase (`tsetseg_quest`)
   - [ ] Formally retire deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
   - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
+  - [ ] Dual-track / segmented VRAM allocation (zero-waste Linear/Bump allocator for static scene assets + Buddy allocator for dynamic/particles)
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)

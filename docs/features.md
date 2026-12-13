@@ -98,11 +98,12 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
 - **Impact**: Eliminates menu option bouncing, prevents accidental dialogue skips, and enables single-frame attack or jump triggers.
 
 ### 3.6 Automated Resource Allocators
-- **`PaletteAllocator`**:
-  - Dynamic leasing of 4-bpp palette banks (0–15) for sprites and backgrounds.
-  - Reference-counted sharing for identical palettes across multiple assets.
+- [x] **`PaletteAllocator`**:
+  - Dynamic leasing of 4-bpp palette banks (0–15) for sprites and backgrounds with automatic reference counting.
+  - Transparent deduplication for identical palettes across multiple assets and strict 8-bpp bank reservation (Banks 0..N).
+  - Explicit escape hatch via `overrideBank()` with compile-time assertions and runtime errors.
 - **Automated Static Sprite Allocation**:
-  - Extends `VramAllocator` to manage `.static` sprite resident tiles alongside `.streaming` dynamic slots without manual tile offset bookkeeping.
+  - Extends `VramAllocator` (Buddy) to manage `.static` sprite resident tiles alongside `.streaming` dynamic slots without manual tile offset bookkeeping in v0.4.0.
 
 ### 3.7 AI Agent Tooling (`mergen` CLI & Zamgba Skill)
 - **Built-in Resource & Binary Auditor (`tools/mergen/`)**:
@@ -131,6 +132,10 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Deterministic 5-stage frame pipeline: Pre-Tick (auto input polling & edge detection) -> User Tick (gameplay logic) -> Post-Tick (camera lerp & tilemap sync) -> VBlank IntrWait -> VBlank DMA & OAM commit.
   - "Default to convenience, escape to control": Explicit escape hatches for modal input consumption (`consume()`), instant camera teleportation (`teleportTo()`), parallax ratio layers, and combat hitstop (`setGlobalTimeScale()`).
   - Architectural reference: `docs/lifecycle_architecture.md`.
+- **Dual-Track / Segmented VRAM Allocator**:
+  - Partitioned VRAM architecture addressing buddy allocator internal fragmentation for static sprites.
+  - Linear / Bump allocator for zero-waste resident scene assets (`.static` sprites, fixed UI, fonts) alongside dynamic Buddy allocator for `.streaming` frames and particle sprites.
+  - Architectural reference: `docs/vram_allocator.md`.
 - **Actor & Entity Lifecycle Pool (`ActorPool`)**:
   - Fixed-capacity contiguous entity storage with fast zero-allocation iteration.
   - Spatial partitioning and active window activation (culling inactive distant entities).
