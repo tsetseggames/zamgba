@@ -228,17 +228,16 @@ Then in your game code (`src/main.zig`), import and instantiate the compiled spr
 ```zig
 const broom = @import("tsetseg_broom");
 
-// Preload palette and graphics tiles into VRAM
-broom.loadPalette();
-try broom.loadTiles();
-
-// Instantiate AnimatedSprite
+// Instantiate AnimatedSprite (.static or .streaming mode)
+// VRAM tile allocation and palette leasing are handled automatically:
 var player_spr = try engine.AnimatedSprite.init(
+    &broom.sheet,
+    .static,
     Fixed24_8.fromInt(100),
     Fixed24_8.fromInt(60),
-    broom.SPRITE_DESCRIPTOR,
-    &broom.ANIM_HOVER,
+    .{}, // default options: auto-allocated tile_index and palette bank
 );
+try player_spr.setAnimation("flying");
 ```
 
 ### 5. Compile LDtk Levels & TileMaps via `zurag`
