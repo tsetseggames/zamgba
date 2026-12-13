@@ -48,7 +48,6 @@ const Game = struct {
     bg_hud: engine.TileMapLayer,
     bg_world: engine.TileMapLayer,
     input: engine.input.InputState = .{},
-    a_pressed_last: bool = false,
 
     pub fn init() !Game {
         engine.log.info("HUD TileMap Demo: Starting init", .{});
@@ -133,14 +132,12 @@ const Game = struct {
         self.player.sprite.aabb.y = Fixed24_8.fromInt(y);
 
         // 2. Press A button to toggle Player rendering priority (0 vs 1)
-        const a_pressed = self.input.isPressed(.A);
-        if (a_pressed and !self.a_pressed_last) {
+        if (self.input.isJustPressed(.A)) {
             const current_p = self.player.priority;
             const new_p: u2 = if (current_p == 0) 1 else 0;
             self.player.setPriority(new_p);
             engine.log.info("Toggled Player priority to: {d} (0=Foreground, 1=Behind HUD BG0)", .{new_p});
         }
-        self.a_pressed_last = a_pressed;
 
         // 3. Camera follows player
         self.camera.follow(self.player.sprite.aabb);
