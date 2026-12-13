@@ -64,7 +64,7 @@ pub const InputState = struct {
 // Unit tests
 // ===================================================================
 
-test "InputState.PressedReleaseJustPressedJustReleased" {
+test "[INP001: input edge detection for press, hold, release, and state queries]" {
     const std = @import("std");
     var input = InputState{};
 
@@ -104,7 +104,7 @@ test "InputState.PressedReleaseJustPressedJustReleased" {
     try std.testing.expect(!input.isJustReleased(.A));
 }
 
-test "InputState.Durations" {
+test "[INP002: input hold duration tracking and release reset]" {
     const std = @import("std");
     var input = InputState{};
 

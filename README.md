@@ -360,7 +360,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
   - [ ] Bitmap Font typography & dialogue text box pipeline (8x8 tile fonts, typewriter effect, text pagination)
   - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
-  - [ ] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
+  - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [ ] Automated dynamic palette bank allocation (`PaletteAllocator`) & static sprite VRAM slot allocation
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping

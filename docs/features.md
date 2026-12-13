@@ -92,7 +92,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Enables smooth intro cutscene transitions and game-over sequences without software palette recalculations.
 
 ### 3.5 Gamepad Input Edge Detection
-- **Extensions in `engine.input`**:
+- [x] **Extensions in `engine.input`**:
   - `isJustPressed(key: Key) bool`: Returns `true` only on the frame the button transitions from unpressed to pressed.
   - `isJustReleased(key: Key) bool`: Returns `true` on the frame the button is released.
 - **Impact**: Eliminates menu option bouncing, prevents accidental dialogue skips, and enables single-frame attack or jump triggers.
