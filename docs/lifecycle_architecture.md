@@ -90,47 +90,111 @@ Complete automation must never preclude specialized game design requirements. Th
 ├──────────────────────┼────────────────────────────┼─────────────────────────────┤
 │ 1. Gamepad Input     │ Global hardware polling    │ Modal Focus / consume()     │
 │ 2. Camera Tracking   │ Smooth lerp & bounds clamp │ teleportTo() / setFrozen()  │
-│ 3. TileMap Scrolling │ Auto-sync camera to layers │ Manual Parallax Callback    │
+│ 3. TileMap Scrolling │ Auto-sync camera to layers │ Parallax ratio / Auto-drift │
 │ 4. Sprite Animation  │ Auto-tick timers & stream  │ Manual pause / time-scale   │
 └──────────────────────┴────────────────────────────┴─────────────────────────────┘
 ```
 
-### 3.1 Gamepad Input: Modal Focus & Consumption
-* **Default**: `engine.input` polls all keys on every frame.
-* **Escape Hatch (UI Modal / Dialogue)**:
-  - When a dialogue box or pause menu opens, gameplay entities should not react to D-Pad or Action buttons.
-  - The UI layer calls `engine.input.consume(key)` or pushes an `InputScope`, preventing world actors from processing the input during that frame:
+---
+
+## 4. Advanced Game Design Scenarios & Solutions
+
+High-quality 2D action games and RPGs frequently require breaking away from uniform, per-frame updates. Below are the standard advanced gameplay scenarios and how the Zamgba lifecycle architecture natively accommodates them:
+
+### 4.1 Dialogue Boxes & Modal Menus (Input Scoping & Selective Pausing)
+* **The Scenario**:
+  When a dialogue box or inventory menu opens:
+  - Game world actors and physics must pause.
+  - UI animations (blinking cursor, talking portrait, scrolling text) must continue ticking.
+  - Gamepad inputs (e.g., `A` button) must advance the dialogue without causing the player character underneath to attack or jump.
+* **Architectural Solution**:
+  1. **Hierarchical Input Scoping (`engine.input.pushScope` / `consume`)**:
+     Modals can claim priority over input. When a modal consumes an input event via `engine.input.consume(.A)`, subsequent actor queries in that frame see the button as unpressed.
+  2. **Selective Lifecycle Ticking**:
+     Game state machines toggle actor ticking (`actors.setPaused(true)`) while leaving UI render and UI animation subsystems running at full 60 Hz:
+     ```zig
+     if (self.dialogue_box.isOpen()) {
+         self.dialogue_box.update(); // Advances typewriter text & cursor
+         // Game entities are intentionally not updated
+     } else {
+         self.player.update();
+     }
+     ```
+
+### 4.2 Hitstop & Impact Freeze (Decoupled Camera Shake & Actor Freezing)
+* **The Scenario**:
+  In action games, landing a heavy strike, taking damage, or triggering an explosion requires a brief "hitstop" (freezing the attacker and victim for 3–8 frames) to convey physical weight. However:
+  - **Camera Screen Shake must continue to oscillate** during hitstop.
+  - Particle effects or damage number popups should continue animating or drifting.
+* **Architectural Solution**:
+  - The engine decouples **Actor Time Scale** from **Camera & FX Time Scale**.
+  - Calling `engine.triggerHitstop(frames)` flags the actor pool to freeze animation and physics integration, while `camera.shake(...)` continues computing its decaying sinusoidal offsets in Stage 3:
   ```zig
-  if (dialogue.isActive()) {
-      if (engine.input.isJustPressed(.A)) {
-          dialogue.advance();
-          engine.input.consume(.A); // Gameplay entities will see A as unpressed
-      }
+  fn onPlayerHitEnemy(player: *Player, enemy: *Enemy) void {
+      engine.triggerHitstop(5); // Freezes actor timers for 5 frames
+      camera.shake(.{ .magnitude = 4, .duration_frames = 10 }); // Shakes uninterrupted
   }
   ```
 
-### 3.2 Camera Tracking: Instant Teleportation & Cutscene Freezing
-* **Default**: Camera smoothly interpolates toward its target using `smooth_speed`.
-* **Escape Hatch (Teleport / Respawn / Cutscenes)**:
-  - Smooth lerp causes undesirable sweeping motion when a player respawns, enters a door, or warps across the map.
-  - Calling `camera.teleportTo(x, y)` instantly snaps the camera position and clears velocity/lerp history.
-  - Calling `camera.setFrozen(true)` locks camera scroll during boss intros, screen wipes, or room-locked arena encounters.
+### 4.3 Scripted Cutscenes & Dynamic Viewport Boundaries
+* **The Scenario**:
+  During boss intros or narrative moments:
+  - The camera must smoothly detach from the player and pan to focus on a boss or an unlocked door.
+  - Upon room transitions (doorways, stairs, or respawning after death), the camera must **instantly snap** to the new coordinates without sweeping across the map.
+  - Boss arenas lock the viewport to a single room (240x160), preventing the camera from revealing off-screen level geometry.
+* **Architectural Solution**:
+  - **Detached Focus Targets**: `camera.target = .entity(&boss)` or `camera.target = .point(door_x, door_y)`.
+  - **Instant Snapping (`camera.teleportTo`)**: Clears lerp smoothing history and snaps immediately, preventing 1-frame visual tearing.
+  - **Dynamic Viewport Bounds (`camera.limits`)**: Allows updating `min_x`, `max_x`, `min_y`, `max_y` at runtime when entering arena triggers.
 
-### 3.3 TileMap Scrolling: Parallax Layers
-* **Default**: Every registered layer mirrors camera scroll 1:1.
-* **Escape Hatch (Multi-Layer Parallax)**:
-  - Background layers representing distant clouds, mountains, or skies scroll at fractional rates (e.g., $0.25\times$ or $0.5\times$).
-  - Layers can be registered with a parallax factor (`layer.setParallaxRatio(0.25, 0.0)`), allowing the post-tick pipeline to calculate the correct sub-register offsets automatically.
+### 4.4 Multi-Layer Parallax & Autonomous Background Drifting
+* **The Scenario**:
+  A platformer often has multiple background layers moving at different rates:
+  - **Layer 0 (HUD)**: Priority 0, $0\times$ camera scroll (completely stationary).
+  - **Layer 1 (Foreground Props)**: Priority 1, $1.0\times$ camera scroll.
+  - **Layer 2 (Far Mountains)**: Priority 2, $0.5\times$ horizontal scroll, $0.2\times$ vertical scroll.
+  - **Layer 3 (Distant Sky / Clouds)**: Priority 3, $0.1\times$ camera scroll + an autonomous continuous drift (e.g. 0.5 pixels/frame wind).
+* **Architectural Solution**:
+  - Each `TileMapLayer` can be configured with an independent parallax configuration:
+    ```zig
+    bg_sky.setParallax(.{
+        .ratio_x = Fixed24_8.fromFloat(0.1),
+        .ratio_y = Fixed24_8.zero,
+        .auto_scroll_x = Fixed24_8.fromFloat(0.25), // Wind drift
+    });
+    ```
+  - In Stage 3 (Post-Tick), the engine evaluates both camera movement and auto-scroll velocities before writing to `REG_BGxHOFS` and `REG_BGxVOFS`.
 
-### 3.4 Animation & Time Dilation: Hitstop & Pause
-* **Default**: All sprites tick their animation timers forward at 60 Hz.
-* **Escape Hatch (Hitstop / Slow-Motion)**:
-  - Combat impacts require freezing action for 3–6 frames (hitstop).
-  - Calling `engine.setGlobalTimeScale(0)` pauses animation progression while allowing UI and menu animations to continue ticking.
+### 4.5 Spatial Partitioning & Off-Screen Deactivation (Activation Windows)
+* **The Scenario**:
+  Large LDtk levels (e.g., $1024 \times 1024$ or $2048 \times 512$ pixels) may contain hundreds of enemies, hazards, and interactive chests.
+  - The GBA's 16.78 MHz ARM7TDMI processor cannot simulate physics and animations for 100+ entities every frame within the 16.74 ms frame budget.
+  - Entities far outside the screen should enter a "sleeping" state to preserve CPU cycles.
+* **Architectural Solution**:
+  - The `ActorPool` maintains an **Activation Window** defined as `camera.viewport` expanded by a configurable buffer margin (e.g. 32 pixels in all directions).
+  - During Stage 3, only entities inside the activation window run physics integration, animation timer increments, and VRAM DMA streaming.
+  - Entities crossing into the activation window fire `onActivate()`; entities leaving fire `onDeactivate()`.
+
+### 4.6 Slow-Motion (Bullet Time) & Asynchronous Time Scales
+* **The Scenario**:
+  Special gameplay mechanics (dodging bullets in slow motion, witch time, or time-dilation zones) require the game world to run at $0.25\times$ or $0.5\times$ speed, while:
+  - The player character moves at $1.0\times$ normal speed.
+  - Menus, UI counters, and audio continue at full $1.0\times$ speed.
+* **Architectural Solution**:
+  - The engine uses fixed-point `Fixed24_8` accumulation for entity animation timers and physics delta times.
+  - Global time scale (`engine.setTimeScale(factor)`) sets the default simulation rate.
+  - Individual actors or pools can override this via `actor.time_scale_multiplier` (e.g., $2.0\times$ during bullet time).
+
+### 4.7 Fixed-Step Physics Substepping
+* **The Scenario**:
+  Fast-moving projectiles or precision platforming collision detection can suffer from "tunneling" (passing through 8x8 walls) if updated in a single large step at high velocities.
+* **Architectural Solution**:
+  - The physics system allows substepping (`kinematics.moveAndCollide` with fixed sub-slices) within Stage 2.
+  - The engine pipeline leaves physics integration inside Stage 2 (User Tick), preserving developer control over substep frequency and iterative constraint solving before Stage 3 rendering.
 
 ---
 
-## 4. Proposed v0.5.0 Developer Experience
+## 5. Proposed v0.5.0 Developer Experience
 
 With the automated pipeline implemented in v0.5.0, the developer's per-frame `tick()` simplifies down to purely domain-specific gameplay:
 
