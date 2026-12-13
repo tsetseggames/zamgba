@@ -305,9 +305,10 @@ pub const AnimatedSprite = struct {
     priority: u2 = 0,
     is_preloaded: bool = false,
     owns_palette: bool = false,
+    owns_vram: bool = false,
 
     pub const Options = struct {
-        tile_index: u16 = 0,
+        tile_index: ?u16 = null,
         palette_bank: ?u4 = null,
         priority: u2 = 0,
         auto_preload: bool = true,
@@ -353,7 +354,7 @@ pub const AnimatedSprite = struct {
             .sheet = sheet,
             .mode = mode,
             .vram_alloc = vram_alloc,
-            .base_tile_index = options.tile_index,
+            .base_tile_index = options.tile_index orelse 0,
             .current_frame = 0,
             .current_tag_index = null,
             .frame_timer = 0,
@@ -363,6 +364,7 @@ pub const AnimatedSprite = struct {
             .priority = options.priority,
             .is_preloaded = (mode == .streaming),
             .owns_palette = owns_pal,
+            .owns_vram = (mode == .streaming),
         };
 
         if (mode == .static and options.auto_preload) {
@@ -1451,4 +1453,131 @@ test "ANI020: AnimatedSprite.init returns OutOfPaletteBanks when allocator is ex
         .auto_preload = false,
     });
     try std.testing.expectError(error.OutOfPaletteBanks, res);
+}
+
+test "ANI021: AnimatedSprite.init in .static mode with tile_index=null auto-allocates VRAM" {
+    vram_allocator.reset();
+    defer vram_allocator.reset();
+
+    const dummy_tiles: [256]u8 align(4) = @splat(0); // 8 tiles (32B each)
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 16,
+        .height = 16,
+        .tile_count_per_frame = 4,
+        .frame_count = 2,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{ 100, 100 },
+        .tags = &[_]AnimationTag{},
+    };
+
+    var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .auto_preload = false,
+    });
+    defer anim.deinit();
+
+    try std.testing.expect(anim.owns_vram);
+    try std.testing.expect(anim.vram_alloc != null);
+    try std.testing.expectEqual(@as(u16, 8), anim.vram_alloc.?.tile_count);
+    try std.testing.expectEqual(anim.vram_alloc.?.tile_index, anim.base_tile_index);
+}
+
+test "ANI022: AnimatedSprite.deinit frees auto-allocated static VRAM back to allocator" {
+    vram_allocator.reset();
+    defer vram_allocator.reset();
+
+    const initial_free = vram_allocator.getFreeTileCount();
+
+    const dummy_tiles: [256]u8 align(4) = @splat(0); // 8 tiles
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 16,
+        .height = 16,
+        .tile_count_per_frame = 4,
+        .frame_count = 2,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{ 100, 100 },
+        .tags = &[_]AnimationTag{},
+    };
+
+    {
+        var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+            .auto_preload = false,
+        });
+        try std.testing.expect(vram_allocator.getFreeTileCount() < initial_free);
+        anim.deinit();
+        try std.testing.expect(!anim.owns_vram);
+        try std.testing.expect(anim.vram_alloc == null);
+    }
+
+    try std.testing.expectEqual(initial_free, vram_allocator.getFreeTileCount());
+}
+
+test "ANI023: AnimatedSprite.init in .static mode with explicit tile_index bypasses VRAM allocator" {
+    vram_allocator.reset();
+    defer vram_allocator.reset();
+
+    const initial_free = vram_allocator.getFreeTileCount();
+
+    const dummy_tiles: [256]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 16,
+        .height = 16,
+        .tile_count_per_frame = 4,
+        .frame_count = 2,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{ 100, 100 },
+        .tags = &[_]AnimationTag{},
+    };
+
+    var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .tile_index = 48,
+        .auto_preload = false,
+    });
+    defer anim.deinit();
+
+    try std.testing.expect(!anim.owns_vram);
+    try std.testing.expect(anim.vram_alloc == null);
+    try std.testing.expectEqual(@as(u16, 48), anim.base_tile_index);
+    try std.testing.expectEqual(initial_free, vram_allocator.getFreeTileCount());
+}
+
+test "ANI024: AnimatedSprite.init rolls back auto-allocated static VRAM when palette allocation fails" {
+    vram_allocator.reset();
+    palette.palette_allocator.reset();
+    defer {
+        vram_allocator.reset();
+        palette.palette_allocator.reset();
+    }
+
+    const initial_free_vram = vram_allocator.getFreeTileCount();
+
+    // Exhaust all palette banks
+    for (0..16) |i| {
+        const dummy: [16]u16 = @splat(@intCast(i + 1));
+        _ = try palette.palette_allocator.allocBank(&dummy);
+    }
+
+    const dummy_pal: [16]u16 = @splat(0x9999);
+    const dummy_tiles: [256]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 16,
+        .height = 16,
+        .tile_count_per_frame = 4,
+        .frame_count = 2,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{ 100, 100 },
+        .tags = &[_]AnimationTag{},
+    };
+
+    const res = AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .auto_preload = false,
+    });
+    try std.testing.expectError(error.OutOfPaletteBanks, res);
+
+    // VRAM allocated during init must be rolled back
+    try std.testing.expectEqual(initial_free_vram, vram_allocator.getFreeTileCount());
 }
