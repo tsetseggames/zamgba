@@ -103,7 +103,9 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Transparent deduplication for identical palettes across multiple assets and strict 8-bpp bank reservation (Banks 0..N).
   - Explicit escape hatch via `overrideBank()` with compile-time assertions and runtime errors.
 - **Automated Static Sprite Allocation**:
-  - Extends `VramAllocator` (Buddy) to manage `.static` sprite resident tiles alongside `.streaming` dynamic slots without manual tile offset bookkeeping in v0.4.0.
+  - [x] Extends `VramAllocator` (Buddy) to manage `.static` sprite resident tiles alongside `.streaming` dynamic slots without manual tile offset bookkeeping in v0.4.0.
+  - [x] Supports explicit `tile_index` override as an escape hatch for tile sharing and zero-cost binding.
+  - [x] Automatic lifecycle reclamation (`deinit` frees allocated buddy blocks on sprite despawn).
 
 ### 3.7 AI Agent Tooling (`mergen` CLI & Zamgba Skill)
 - **Built-in Resource & Binary Auditor (`tools/mergen/`)**:

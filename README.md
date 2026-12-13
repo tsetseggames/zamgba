@@ -362,7 +362,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
-  - [ ] Automated static sprite VRAM slot allocation using Buddy allocator
+  - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
   - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), and Flagship Prologue Showcase (`tsetseg_quest`)
