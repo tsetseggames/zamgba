@@ -93,22 +93,123 @@ To minimize maintenance overhead for solo developers while maximizing cross-agen
 `mergen` accepts CLI flags and emits structured JSON output for consumption by agents.
 
 ### 5.1. VRAM Topology & Collision Engine (`mergen vram`)
-- **Inputs**: Display Mode (`0`–`5`), Background layer declarations (Charblock base 0–3, Screenblock base 0–31, tile counts, 4bpp/8bpp, map dimensions: 32x32, 64x32, 32x64, 64x64), Sprite declarations (static resident tile footprints, streaming pool size, explicit vs auto-allocated tile offsets).
-- **Core Auditing Capabilities**:
-  1. **Background CBB vs. SBB Overlap Detection**:
-     - Mode 0/1/2 shares the lower 64 KB of VRAM (`0x06000000`–`0x0600FFFF`) between Character Blocks (CBB 0..3, 16 KB each) and Screen Blocks (SBB 0..31, 2 KB each).
-     - Calculates exact interval $[CBB_{start}, CBB_{start} + \text{tile\_count} \times \text{bytes\_per\_tile})$ and detects intersection against any assigned $SBB_k$ ($[0x06000000 + k \times 2048, 0x06000000 + (k + 1) \times 2048)$), reporting graphics or map data overrun errors.
-  2. **Multi-Layer Background Address Collision**:
-     - Verifies that overlapping SBB ranges across multiple active BG layers (BG0–BG3) do not clash (e.g. multi-screen maps spanning 2 or 4 contiguous SBBs).
-  3. **OBJ VRAM Physical Boundary Enforcement**:
-     - Validates that total sprite tile usage within the upper 32 KB (`0x06010000`–`0x06017FFF`) does not exceed the hardware limit of 1024 base 32-byte slot units (512 for 8bpp).
-     - Audits every sprite to ensure $[tile\_index, tile\_index + tile\_count) \le 1024$.
-  4. **Static vs. Dynamic Buddy Slot Collision & Dead-Zone Auditing**:
-     - When manual `tile_index` escape hatches are used alongside automated Buddy allocations, performs mathematical set intersection to ensure manual slots do not land inside active Buddy blocks.
-     - Reports internal fragmentation "dead zones" caused by power-of-two buddy order rounding (e.g. 33 tiles occupying an order-6 64-tile block) to prevent developers from accidentally writing into padded space that may later be coalesced and corrupted.
-  5. **Bitmap Mode Frame Buffer Boundaries**:
-     - In Mode 4 double-buffering, verifies that Page 0 (`0x06000000`–`0x06009FFF`) and Page 1 (`0x0600A000`–`0x06013FFF`) do not collide with sprite VRAM allocations.
-- **Output**: JSON report with memory utilization percentages per block, ASCII visual memory map, and a structured array of detected warnings and hard collision errors with line-number references.
+
+The VRAM auditor is the centerpiece of `mergen`, designed to guarantee that complex multi-layer GBA graphical setups are mathematically sound and free of hardware address corruption before code is executed on hardware or emulators.
+
+#### 5.1.1. Core Capabilities & Algorithmic Verifications
+
+1. **Background Character Block (CBB) vs. Screen Block (SBB) Interleaved Collision Detection**:
+   - In Mode 0, 1, and 2, the lower 64 KB of VRAM (`0x06000000`–`0x0600FFFF`) is shared between:
+     - 4 Character Base Blocks (CBB 0..3), 16 KB (16,384 bytes) each, storing raw tile pixel data.
+     - 32 Screen Base Blocks (SBB 0..31), 2 KB (2,048 bytes) each, storing tilemap map entries (`ScreenEntry`, 2 bytes per cell).
+   - Because 1 CBB spans exactly 8 SBBs (e.g., CBB 0 occupies the address range of SBB 0..7), loading large tilesets can quietly overwrite tilemap matrices.
+   - **Mathematical Check**: For each background layer $i \in [0, 3]$:
+     $$\text{CBB\_Interval}_i = \left[\text{CBB}_i \times 16384,\, \text{CBB}_i \times 16384 + \text{tile\_count}_i \times \text{bytes\_per\_tile}\right)$$
+     where $\text{bytes\_per\_tile} = 32$ (4-bpp) or $64$ (8-bpp).
+     For each background layer $j \in [0, 3]$:
+     $$\text{SBB\_Interval}_j = \left[\text{SBB}_j \times 2048,\, \text{SBB}_j \times 2048 + \text{map\_sbb\_count}_j \times 2048\right)$$
+     where $\text{map\_sbb\_count}$ is determined by map size: $32 \times 32 \to 1\text{ SBB}$, $64 \times 32 \text{ or } 32 \times 64 \to 2\text{ SBBs}$, $64 \times 64 \to 4\text{ SBBs}$.
+     `mergen` verifies:
+     $$\forall i, j: \quad \text{CBB\_Interval}_i \cap \text{SBB\_Interval}_j = \emptyset$$
+     Any non-empty intersection is flagged with exact byte boundaries and overlapping tile/map indices.
+
+2. **Multi-Layer SBB Overlap & Wrapping Verification**:
+   - Ensures distinct active background layers (BG0–BG3) do not point to overlapping SBB intervals:
+     $$\forall j \ne k: \quad \text{SBB\_Interval}_j \cap \text{SBB\_Interval}_k = \emptyset$$
+   - Confirms that multi-SBB maps do not overflow past SBB 31 (exceeding `0x0600FFFF`).
+
+3. **OBJ VRAM Physical Boundary Enforcement**:
+   - Sprite tiles reside in Character Blocks 4 and 5 (`0x06010000`–`0x06017FFF`), providing strictly 32 KB of storage.
+   - In 1D OBJ mapping, hardware Attribute 2 indexes tiles in 32-byte units (10-bit `tile_index` $\in [0, 1023]$).
+   - Validates that every sprite allocation satisfies:
+     $$\text{tile\_index} + \text{tile\_count} \le 1024$$
+   - For 8-bpp sprites (where 1 tile = 64 bytes = 2 base units), verifies even-index alignment and checks that capacity does not exceed 512 8-bpp tiles.
+
+4. **Buddy Allocator Internal Fragmentation & "Dead Zone" Audit**:
+   - Because the runtime zero-heap Buddy allocator rounds requests up to powers of two ($2^N$), allocating an arbitrary tile count creates internal fragmentation:
+     $$\text{wasted\_units} = 2^{\lceil \log_2(\text{tile\_count}) \rceil} - \text{tile\_count}$$
+   - *Example*: An animated character needing 33 tiles occupies an Order-6 block (64 units), wasting 31 units (992 bytes, ~3% of entire OBJ VRAM).
+   - `mergen` analyzes all sprite assets, identifies high-waste allocations ($\ge 25\%$ wasted units), and provides refactoring recommendations (e.g., trimming redundant frames or padding to an exact power-of-two).
+
+5. **Dual-Paradigm Conflict Detection (Buddy vs. Manual `tile_index`)**:
+   - While casual mixing of manual `options.tile_index` and runtime Buddy allocation is strongly discouraged, high-control projects may partition VRAM.
+   - `mergen` audits manual tile ranges against the buddy allocator's allocation tree, detecting:
+     - Direct address collisions between manually placed sprites and buddy-allocated blocks.
+     - "Dead zone incursions": when a developer attempts to manually place a small sprite into the unallocated tail/padding of an active buddy block. Because buddy deallocation will coalesce the entire block, this pattern guarantees silent memory corruption when the parent block is freed.
+
+6. **Deterministic Offline Layout Planner (`--plan-layout`)**:
+   - For advanced developers who reject runtime buddy fragmentation entirely and choose manual `tile_index` assignment, `mergen` operates as an offline bin-packer.
+   - Ingests all static and streaming sprite assets, computes an optimal, 100% dense zero-fragmentation layout, and outputs the exact `tile_index` constants to paste into `options.tile_index`.
+
+#### 5.1.2. CLI Command & Arguments
+
+```bash
+zig build mergen -- vram \
+  --mode 0 \
+  --bg0-cbb 0 --bg0-tiles 256 --bg0-bpp 4 --bg0-sbb 24 --bg0-size 32x32 \
+  --bg1-cbb 1 --bg1-tiles 192 --bg1-bpp 4 --bg1-sbb 26 --bg1-size 64x32 \
+  --sprite player --tiles 33 --bpp 4 --alloc buddy \
+  --sprite hud_font --tiles 16 --bpp 4 --alloc manual --tile-index 0 \
+  --plan-layout
+```
+
+#### 5.1.3. Structured Output Specification (JSON)
+
+When invoked with `--json`, `mergen vram` outputs machine-readable JSON structured specifically for LLM agent reasoning:
+
+```json
+{
+  "status": "ERROR",
+  "vram_utilization": {
+    "bg_bytes_used": 20480,
+    "bg_bytes_total": 65536,
+    "bg_percent": 31.25,
+    "obj_units_used": 78,
+    "obj_units_total": 1024,
+    "obj_percent": 7.62
+  },
+  "fragmentation": {
+    "buddy_internal_waste_units": 31,
+    "waste_percent_of_allocated": 39.74,
+    "high_waste_sprites": [
+      {
+        "name": "player",
+        "requested_units": 33,
+        "allocated_order": 6,
+        "allocated_units": 64,
+        "wasted_units": 31,
+        "recommendation": "Reduce frame count by 1 tile or split into 32 + 1 to avoid Order 6 rounding."
+      }
+    ]
+  },
+  "conflicts": [
+    {
+      "severity": "FATAL",
+      "type": "CBB_SBB_OVERLAP",
+      "description": "Background 0 tile data in CBB 0 overflows into Background 1 Screen Base Block 2.",
+      "cbb_index": 0,
+      "cbb_byte_range": [0, 8192],
+      "conflicting_sbb": 2,
+      "sbb_byte_range": [4096, 6144],
+      "remedy": "Move BG1 SBB to SBB 4 or higher, or reduce BG0 tile count below 128."
+    },
+    {
+      "severity": "WARNING",
+      "type": "BUDDY_MANUAL_HAZARD",
+      "description": "Manual sprite 'hud_font' (tile_index 0) falls within Buddy root order partition.",
+      "remedy": "Separate manual sprites to high tile indices (e.g. 960..1023) or leave tile_index null to let buddy manage it."
+    }
+  ],
+  "ascii_memory_map": [
+    "0x06000000 [CBB 0: BG0 Tiles (256 tiles, 8KB)      ] [SBB 0-3: OVERLAP WARN]",
+    "0x06002000 [CBB 1: BG1 Tiles (192 tiles, 6KB)      ]",
+    "0x0600C000 [SBB 24: BG0 Map (2KB)                  ]",
+    "0x0600D000 [SBB 26-27: BG1 Map (4KB)               ]",
+    "0x06010000 [OBJ Slot 0: Manual 'hud_font' (16 tiles)]",
+    "0x06010200 [OBJ Slot 16-79: Buddy 'player' (Order 6, 33 used, 31 wasted)]"
+  ]
+}
+```
 
 ### 5.2. ELF Section Sizer (`mergen elf`)
 - **Inputs**: Path to the compiled game ELF binary (e.g., `zig-out/bin/mygame`).

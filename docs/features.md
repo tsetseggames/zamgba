@@ -123,7 +123,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
 - [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
 - [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - `demo/game/tsetseg_quest.zig`: Flagship playable prologue mini-game uniting title screen, hardware fade, dialogue box, HUD, camera, kinematics, and collision.
-- Formally retire deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
+- [x] Formally retired deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 
 ---
 
@@ -134,9 +134,10 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Deterministic 5-stage frame pipeline: Pre-Tick (auto input polling & edge detection) -> User Tick (gameplay logic) -> Post-Tick (camera lerp & tilemap sync) -> VBlank IntrWait -> VBlank DMA & OAM commit.
   - "Default to convenience, escape to control": Explicit escape hatches for modal input consumption (`consume()`), instant camera teleportation (`teleportTo()`), parallax ratio layers, and combat hitstop (`setGlobalTimeScale()`).
   - Architectural reference: `docs/lifecycle_architecture.md`.
-- **Dual-Track / Segmented VRAM Allocator**:
-  - Partitioned VRAM architecture addressing buddy allocator internal fragmentation for static sprites.
-  - Linear / Bump allocator for zero-waste resident scene assets (`.static` sprites, fixed UI, fonts) alongside dynamic Buddy allocator for `.streaming` frames and particle sprites.
+- **Unified VRAM Architecture & Offline Planning Tooling**:
+  - Retain single zero-heap Buddy allocator runtime for both `.streaming` and `.static` modes (`tile_index = null`).
+  - Support manual `tile_index` escape hatch for zero-overhead, tight packing in resource-critical games.
+  - Offline VRAM boundary auditing, internal fragmentation warnings, and layout planning via `mergen vram` and the Zamgba Agent Skill.
   - Architectural reference: `docs/vram_allocator.md`.
 - **Actor & Entity Lifecycle Pool (`ActorPool`)**:
   - Fixed-capacity contiguous entity storage with fast zero-allocation iteration.

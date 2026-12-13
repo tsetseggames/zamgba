@@ -140,19 +140,34 @@ attr.attr2 = tile_index; // Bits 0..9 set the base tile index
 
 ---
 
-## 7. Future Architecture Roadmap (Post-v0.4.0 TODO)
+## 7. VRAM Allocation Architecture & Best Practices
 
-### Limitations of Buddy Allocation for Static Sprites
-While the current zero-heap Buddy Allocator efficiently manages powers-of-two blocks for real-time `.streaming` sprites (where individual dynamic slots must be continuously allocated and freed without fragmentation), using it for `.static` sprites introduces two notable challenges:
-1. **Internal Fragmentation**: Because the Buddy Allocator strictly allocates $2^N$ units, a static sprite with an arbitrary frame and tile count (e.g. 33 tiles) forces a 64-tile allocation, wasting nearly half of the reserved block in the constrained 1024-tile OBJ VRAM space.
-2. **Manual Tile Index Overlap Risks**: If developers bypass automatic allocation and supply manual `options.tile_index` values (as an escape hatch), there is a risk of silent tile collisions if those manually specified slots fall inside the padding of an allocated buddy block.
+Zamgba intentionally adopts a **Single Runtime Allocator + Deterministic Tooling Audit** philosophy rather than introducing complex runtime hybrid/segmented allocators.
 
-### Planned Evolution in v0.5.0+: Dual-Track / Segmented VRAM Allocator
-To eliminate internal fragmentation while preserving fast dynamic allocations, the engine will transition to a **Segmented / Dual-Ended VRAM Architecture**:
-- **Static Resident Pool (Linear / Bump Allocator)**:
-  - Serves all permanent scene assets (`.static` animated sprites, static UI, fixed props, font sets).
-  - Packed sequentially with **zero internal fragmentation** ($N$ tiles consume exactly $N$ slots).
-  - Retains whole-scene lifecycle semantics (cleared on `engine.resetScene()`).
-- **Dynamic Transient Pool (Buddy Allocator)**:
-  - Dedicated partitioned memory sub-block reserved for `.streaming` animated frames, dynamic particle sprites, and ephemeral projectiles.
-  - Accommodates rapid, out-of-order allocations and deallocations with XOR-based coalescence.
+### 1. Unified Zero-Heap Buddy Allocator (Recommended Default)
+- **Automatic Slot Leasing**: By default, developers leave `options.tile_index = null` when initializing `AnimatedSprite` (in either `.streaming` or `.static` mode) or `StaticSprite`.
+- **Automatic Lifecycle**: The engine automatically allocates power-of-2 ($2^N$) 32-byte slots via `VramAllocator.alloc()`, stores the allocation handle, and reclaims slots upon `deinit()`.
+- **Ideal For**: The vast majority (~80%) of 2D GBA games, UI widgets, and rapid prototyping where developer ergonomics and zero runtime memory fragmentation are prioritized over byte-level packing density.
+
+### 2. Explicit Manual Tile Assignment (High-Control Escape Hatch)
+- **Zero-Overhead Static Binding**: Advanced developers with strict VRAM budgets can supply an explicit `options.tile_index = <value>`.
+- **Engine Behavior**: When `tile_index` is explicitly provided, the engine completely bypasses `VramAllocator`, sets `vram_alloc = null`, and assumes the developer manually uploaded or preloaded the tile graphics to the specified VRAM character block offset.
+- **Ideal For**: Highly resource-constrained games, large multi-frame boss encounters, shared global font banks, and static particle or bullet pools where every single 32-byte tile slot counts.
+
+### 3. Strict Safety Warning: Do NOT Casually Mix Paradigms
+> ⚠️ **CRITICAL WARNING**: Do NOT arbitrarily mix automatic Buddy allocation and manual `tile_index` assignment within the same active scene without strict spatial partitioning!
+>
+> Because manual `tile_index` assignments do not register with the runtime `VramAllocator`, the Buddy allocator is unaware of manually occupied slots. Mixing both without planned partitioning risks:
+> - Silent VRAM tile overwrites and corrupted sprite graphics.
+> - Bizarre visual artifacts when buddy block bisection or coalescing overlaps with manually pinned tiles.
+> - High debugging overhead on real hardware.
+
+### 4. Recommended Best Practice: Offline Planning via `mergen` & AI Skill
+Instead of introducing runtime complexity (such as a multi-tier or bump allocator) into the resource-constrained GBA runtime, Zamgba delegates layout safety and boundary checks to compile-time/host tooling:
+
+1. **Everyday Developers**:
+   - Use the built-in Buddy allocator (`tile_index = null`).
+   - Run `mergen vram` and the **Zamgba Agent Skill** during development. The tools inspect sprite sheets, detect internal fragmentation (e.g. allocating order 6 for 33 tiles), and warn when asset dimensions or frame counts cause excessive VRAM waste.
+2. **High-Control Developers**:
+   - Use `mergen vram` and the **Zamgba Agent Skill** to deterministically calculate the complete VRAM tile layout offline.
+   - Assign non-overlapping, contiguous `tile_index` values with zero runtime overhead and 100% packing efficiency.

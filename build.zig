@@ -174,24 +174,6 @@ pub fn build(b: *std.Build) void {
     broom_sprite_mod.addImport("zamgba-engine", engine_module);
     broom_sprite_mod.addImport("zamgba-hal", hal_module);
 
-    var ninth = arm.addROM(b, .{
-        .optimize = optimize,
-        .name = "flappy_tsetseg",
-        .root_source_file = b.path("demo/engine/flappy_tsetseg.zig"),
-    });
-
-    ninth.root_module.addImport(LibName, m);
-    ninth.root_module.addImport("tsetseg_broom", broom_sprite_mod);
-
-    var tenth = arm.addROM(b, .{
-        .optimize = optimize,
-        .name = "flappy_tsetseg_streaming",
-        .root_source_file = b.path("demo/engine/flappy_tsetseg_streaming.zig"),
-    });
-
-    tenth.root_module.addImport(LibName, m);
-    tenth.root_module.addImport("tsetseg_broom", broom_sprite_mod);
-
     var sprite_animation_static_rom = arm.addROM(b, .{
         .optimize = optimize,
         .name = "sprite_animation_static",

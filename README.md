@@ -84,7 +84,7 @@ Compiled `.gba` ROMs will be placed in `zig-out/bin/`. For assembly-level source
 
 ## 3. Interactive Demo ROMs
 
-Zamgba includes over 17 standalone instructional and technical demo ROMs. Key highlights include:
+Zamgba includes over 20 standalone instructional and technical demo ROMs. Key highlights include:
 
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
@@ -228,17 +228,16 @@ Then in your game code (`src/main.zig`), import and instantiate the compiled spr
 ```zig
 const broom = @import("tsetseg_broom");
 
-// Preload palette and graphics tiles into VRAM
-broom.loadPalette();
-try broom.loadTiles();
-
-// Instantiate AnimatedSprite
+// Instantiate AnimatedSprite (.static or .streaming mode)
+// VRAM tile allocation and palette leasing are handled automatically:
 var player_spr = try engine.AnimatedSprite.init(
+    &broom.sheet,
+    .static,
     Fixed24_8.fromInt(100),
     Fixed24_8.fromInt(60),
-    broom.SPRITE_DESCRIPTOR,
-    &broom.ANIM_HOVER,
+    .{}, // default options: auto-allocated tile_index and palette bank
 );
+try player_spr.setAnimation("flying");
 ```
 
 ### 5. Compile LDtk Levels & TileMaps via `zurag`
@@ -298,7 +297,8 @@ GBA homebrew has traditionally relied on C/C++ toolchains like devkitARM. Zamgba
 
 ### Zamgba Highlights
 - **Type-Safe Hardware Abstraction (`zamgba.hal`)**: Directly maps GBA physical registers (MMIO), VRAM, PALRAM, and OAM into packed [Zig](https://ziglang.org) structs, eliminating unsafe pointer arithmetic and brittle C macros. Supports Graphics Modes 0 through 5 and hardware VBlank synchronization.
-- **High-Level 2D Engine (`zamgba.engine`)**: Provides high-level game loop orchestration (`engine.run`), `StaticSprite` and `AnimatedSprite` entities, sub-pixel physics (`Fixed24_8`), and AABB collision detection.
+- **High-Level 2D Engine (`zamgba.engine`)**: Provides high-level game loop orchestration (`engine.run`), `StaticSprite` and `AnimatedSprite` entities, screen-space UI rendering (`engine.drawUi`), sub-pixel physics (`Fixed24_8`), and AABB collision detection.
+- **Gamepad Input Edge Detection**: Global input polling with single-frame edge transitions (`isJustPressed`, `isJustReleased`) to eliminate menu bouncing and dialogue skips.
 - **Dynamic VRAM Streaming & DMA**: Features a dynamic VRAM tile allocator (`VramAllocator`) and VBlank DMA queue (`DmaQueue`) to stream multi-frame sprite animations seamlessly from ROM into VRAM without CPU copy stalls.
 - **2D Camera & Parallax Scrolling**: Robust `Camera2D` supporting target tracking, lerp smoothing, deadzone margins, bounds clamping, screen shake, frustum culling, and multi-layer parallax scrolling.
 - **Mode 0 TileMap Engine**: ScreenBlock management, packed 16-bit `ScreenEntry`, and continuous collision resolution against background tile layers (`moveAndCollide`).
@@ -338,7 +338,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Mode 0 tiled background & sprite mapping
   - [x] PNG and palette conversion CLI tool (`zurag`)
   - [x] Dynamic VRAM allocator (`VramAllocator`) and VBlank DMA queue (`DmaQueue`)
-  - [x] High-performance streaming sprite animations (`flappy_tsetseg_streaming.gba`)
+  - [x] High-performance streaming sprite animations (`sprite_animation_streaming.gba`)
 - **Version 0.3.1** (Current): *TileMaps, 2D Camera, & LDtk Pipeline*
   - [x] Mode 0 background TileMap engine (`ScreenEntry`, `TileSet`, `TileMapLayer`)
   - [x] Multi-layer parallax background scrolling (`parallax_scroll.gba`)
@@ -365,11 +365,11 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
-  - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), and Flagship Prologue Showcase (`tsetseg_quest`)
-  - [ ] Formally retire deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
+  - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`)
+  - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), Flagship Prologue Showcase (`tsetseg_quest`)
+  - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
   - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
-  - [ ] Dual-track / segmented VRAM allocation (zero-waste Linear/Bump allocator for static scene assets + Buddy allocator for dynamic/particles)
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)

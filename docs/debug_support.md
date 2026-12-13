@@ -118,7 +118,7 @@ By default, mGBA filters out non-critical console logs. To capture engine logs o
 
 ```bash
 # Enable all log levels (Mask 31 = FATAL(1) | ERROR(2) | WARN(4) | INFO(8) | DEBUG(16))
-mgba -l 31 --scale 4 ./zig-out/bin/flappy_tsetseg_streaming.gba
+mgba -l 31 --scale 4 ./zig-out/bin/sprite_animation_streaming.gba
 ```
 
 > [!NOTE]

@@ -38,8 +38,8 @@ Zamgba organizes demonstration ROMs into two complementary categories:
 | `[x]` | `joypad_instanced` | `demo/engine/joypad_instanced.zig` | `v0.1.0` | High-level gamepad input (`engine.input.InputState`); dynamic sprite palette bank swapping on boundary collision. |
 | `[x]` | `collision_demo` | `demo/engine/collision_demo.zig` | `v0.1.0` | 2D AABB collision detection, bitmask collision filtering (`Collision.layer`, `Collision.mask`), patrol AI, and collision-triggered state resets. |
 | `[x]` | `pong` | `demo/engine/pong.zig` | `v0.1.0` | Complete, playable classic Pong game; paddle velocity kinematics, AI tracking, wall reflections, score tracking, and ball-paddle collision response. |
-| `[~]` | `flappy_tsetseg` | `demo/engine/flappy_tsetseg.zig` | `v0.2.0` | Multi-frame animated sprite playback using manual VRAM copying and tile index calculation *(deprecated in v0.3.0; anti-pattern superseded by `AnimatedSprite`)*. |
-| `[~]` | `flappy_tsetseg_streaming`| `demo/engine/flappy_tsetseg_streaming.zig`| `v0.2.0` | Dynamic VRAM Streaming sprite animation via buddy allocator and DMA queue *(deprecated in v0.3.0; superseded by `sprite_animation_streaming`)*. |
+| `[Retired]` | `flappy_tsetseg` | `demo/engine/flappy_tsetseg.zig` | `v0.2.0` | Multi-frame animated sprite playback using manual VRAM copying and tile index calculation *(retired in v0.4.0; superseded by `AnimatedSprite`)*. |
+| `[Retired]` | `flappy_tsetseg_streaming`| `demo/engine/flappy_tsetseg_streaming.zig`| `v0.2.0` | Dynamic VRAM Streaming sprite animation via buddy allocator and DMA queue *(retired in v0.4.0; superseded by `sprite_animation_streaming`)*. |
 | `[x]` | `sprite_static_fill` | `demo/engine/sprite_static_fill.zig` | `v0.3.0` | Procedural and solid-color sprite generation using `StaticSprite.fillSolidColor()`. |
 | `[x]` | `sprite_animation_static` | `demo/engine/sprite_animation_static.zig` | `v0.3.0` | High-level multi-frame sprite playback using `AnimatedSprite` in `.static` mode (all frames resident in VRAM, zero DMA overhead during playback). |
 | `[x]` | `sprite_animation_streaming` | `demo/engine/sprite_animation_streaming.zig` | `v0.3.0` | High-performance VRAM streaming sprite playback using `AnimatedSprite` in `.streaming` mode (`VramAllocator` dynamic slot + `DmaQueue` VBlank transfers). |
@@ -48,8 +48,8 @@ Zamgba organizes demonstration ROMs into two complementary categories:
 | `[x]` | `tilemap_collision` | `demo/engine/tilemap_collision.zig` | `v0.3.0` | Continuous sub-pixel physics (`Fixed24_8`) colliding against `TileMapLayer` obstacles (dirt and bigrock), demonstrating smooth wall sliding. |
 | `[x]` | `ldtk_minimal` | `demo/engine/ldtk_minimal.zig` | `v0.3.0` | Minimal (< 70 lines) pipeline verification loading `zurag`-generated LDtk level data and panning the viewport. |
 | `[x]` | `level_reload` | `demo/engine/level_reload.zig` | `v0.3.2` | Dynamic level transition demonstrating forced-blanking (`engine.setForcedBlank`), safe 64 KB BG VRAM clearing (`BgVramManager.reset`), and automated tilemap re-allocation. |
-| `[ ]` | `hud_tilemap` | `demo/engine/hud_tilemap.zig` | `v0.4.0` | Static status bar on BG0 overlaying scrolling game world, demonstrating GBA layer priority composition (`priority: u2`). |
-| `[ ]` | `hud_sprite` | `demo/engine/hud_sprite.zig` | `v0.4.0` | Screen-space Sprite UI (hearts, item counters) rendered via `engine.drawSpriteUi` ignoring world camera translation. |
+| `[x]` | `hud_tilemap` | `demo/engine/hud_tilemap.zig` | `v0.4.0` | Static status bar on BG0 overlaying scrolling game world, demonstrating GBA layer priority composition (`priority: u2`). |
+| `[x]` | `hud_sprite` | `demo/engine/hud_sprite.zig` | `v0.4.0` | Screen-space Sprite UI (hearts, item counters) rendered via `engine.drawUi` ignoring world camera translation. |
 
 ### 2.3 Durable Showcase Demo (Full Game Architecture)
 
@@ -59,9 +59,9 @@ Zamgba organizes demonstration ROMs into two complementary categories:
 
 *Legend: `[x]` Implemented and verified; `[ ]` Planned for release; `[~]` Deprecated (scheduled for removal).*
 
-### 2.4 Transition Plan: Retiring Flappy Demos & Anti-Pattern Evaluation
+### 2.4 Transition Plan: Retired Flappy Demos & Anti-Pattern Evaluation
 
-The two initial sprite animation demos (`flappy_tsetseg` and `flappy_tsetseg_streaming`) are scheduled for retirement in v0.3.0 due to the following rationale:
+The two initial sprite animation demos (`flappy_tsetseg` and `flappy_tsetseg_streaming`) were formally retired and removed in v0.4.0 due to the following rationale:
 1. **Misleading Name**: They are not genuine Flappy Bird gameplay (no gravity curve or pipe-dodging mechanics), which causes user confusion.
 2. **Conflated Concerns**: They mixed sprite animation, ad-hoc red-pillar collision, and arbitrary patrol movement in a single file, obscuring the core animation APIs.
 

@@ -19,14 +19,13 @@ const Game = struct {
 
     pub fn init() !Game {
         // Initialize AnimatedSprite in .static mode (positioned at screen center: 104, 64)
-        // Palette is automatically allocated by PaletteAllocator.
-        // Tile index starts at base 0 in OBJ VRAM.
+        // VRAM tile allocation and palette are handled automatically by the engine.
         var anim_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
             Fixed24_8.fromInt(104),
             Fixed24_8.fromInt(64),
-            .{ .tile_index = 0 },
+            .{},
         );
 
         try anim_spr.setAnimation("flying");
