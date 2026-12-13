@@ -20,6 +20,7 @@ pub const SpriteError = error{
     TagNotFound,
     InvalidFrameIndex,
     InvalidAnimationMode,
+    OutOfPaletteBanks,
     Unimplemented,
 };
 
@@ -304,10 +305,11 @@ pub const AnimatedSprite = struct {
     palette_bank: u4 = 0,
     priority: u2 = 0,
     is_preloaded: bool = false,
+    owns_palette: bool = false,
 
     pub const Options = struct {
         tile_index: u16 = 0,
-        palette_bank: u4 = 0,
+        palette_bank: ?u4 = null,
         priority: u2 = 0,
         auto_preload: bool = true,
     };
@@ -336,9 +338,10 @@ pub const AnimatedSprite = struct {
             .frame_timer = 0,
             .is_playing = true,
             .pingpong_reverse = false,
-            .palette_bank = options.palette_bank,
+            .palette_bank = options.palette_bank orelse 0,
             .priority = options.priority,
             .is_preloaded = (mode == .streaming),
+            .owns_palette = false,
         };
 
         if (mode == .static and options.auto_preload) {
@@ -1259,4 +1262,162 @@ test "ANI015: AnimatedSprite.init in .streaming mode sets is_preloaded=true" {
     defer anim_spr.deinit();
 
     try std.testing.expect(anim_spr.is_preloaded);
+}
+
+test "ANI016: AnimatedSprite.init with default palette_bank=null auto-allocates bank" {
+    palette.palette_allocator.reset();
+    defer palette.palette_allocator.reset();
+
+    const dummy_pal: [16]u16 = @splat(0x1111);
+    const dummy_tiles: [32]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+
+    var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .auto_preload = false,
+    });
+    defer anim.deinit();
+
+    try std.testing.expect(anim.owns_palette);
+    try std.testing.expectEqual(@as(u4, 0), anim.palette_bank);
+    try std.testing.expectEqual(@as(u16, 1), palette.palette_allocator.ref_counts[0]);
+}
+
+test "ANI017: AnimatedSprite.init with explicit palette_bank bypasses allocator" {
+    palette.palette_allocator.reset();
+    defer palette.palette_allocator.reset();
+
+    const dummy_pal: [16]u16 = @splat(0x1234);
+    const dummy_tiles: [32]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+
+    var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .palette_bank = 5,
+        .auto_preload = false,
+    });
+    defer anim.deinit();
+
+    try std.testing.expect(!anim.owns_palette);
+    try std.testing.expectEqual(@as(u4, 5), anim.palette_bank);
+    try std.testing.expectEqual(@as(u16, 0), palette.palette_allocator.ref_counts[5]);
+}
+
+test "ANI018: AnimatedSprite.deinit releases auto-allocated bank but preserves explicit bank" {
+    palette.palette_allocator.reset();
+    defer palette.palette_allocator.reset();
+
+    const dummy_pal: [16]u16 = @splat(0x5678);
+    const dummy_tiles: [32]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+
+    {
+        var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+            .auto_preload = false,
+        });
+        try std.testing.expectEqual(@as(u16, 1), palette.palette_allocator.ref_counts[anim.palette_bank]);
+        anim.deinit();
+        try std.testing.expectEqual(@as(u16, 0), palette.palette_allocator.ref_counts[0]);
+    }
+
+    {
+        var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+            .palette_bank = 3,
+            .auto_preload = false,
+        });
+        anim.deinit();
+        try std.testing.expectEqual(@as(u16, 0), palette.palette_allocator.ref_counts[3]);
+    }
+}
+
+test "ANI019: AnimatedSprite.init with 8-bpp sheet auto-locks banks and deinit unlocks" {
+    palette.palette_allocator.reset();
+    defer palette.palette_allocator.reset();
+
+    const dummy_pal: [32]u16 = @splat(0x9ABC); // 32 colors = 2 banks
+    const dummy_tiles: [64]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp8,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+
+    {
+        var anim = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+            .auto_preload = false,
+        });
+        try std.testing.expect(anim.owns_palette);
+        try std.testing.expectEqual(@as(u4, 0), anim.palette_bank);
+        try std.testing.expect(palette.palette_allocator.is_8bpp_locked[0]);
+        try std.testing.expect(palette.palette_allocator.is_8bpp_locked[1]);
+        try std.testing.expect(!palette.palette_allocator.is_8bpp_locked[2]);
+
+        anim.deinit();
+        try std.testing.expect(!palette.palette_allocator.is_8bpp_locked[0]);
+        try std.testing.expect(!palette.palette_allocator.is_8bpp_locked[1]);
+    }
+}
+
+test "ANI020: AnimatedSprite.init returns OutOfPaletteBanks when allocator is exhausted" {
+    palette.palette_allocator.reset();
+    defer palette.palette_allocator.reset();
+
+    // Fill all 16 banks
+    for (0..16) |i| {
+        const dummy: [16]u16 = @splat(@intCast(i + 1));
+        _ = try palette.palette_allocator.allocBank(&dummy);
+    }
+
+    const dummy_pal: [16]u16 = @splat(0x9999);
+    const dummy_tiles: [32]u8 align(4) = @splat(0);
+    const dummy_sheet = SpriteSheet{
+        .bpp = .bpp4,
+        .width = 8,
+        .height = 8,
+        .tile_count_per_frame = 1,
+        .frame_count = 1,
+        .palette = &dummy_pal,
+        .tiles = &dummy_tiles,
+        .durations_ms = &[_]u16{100},
+        .tags = &[_]AnimationTag{},
+    };
+
+    const res = AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{
+        .auto_preload = false,
+    });
+    try std.testing.expectError(error.OutOfPaletteBanks, res);
 }
