@@ -70,13 +70,13 @@ const Game = struct {
         });
 
         // 4. Initialize player AnimatedSprite in .static mode (priority: 1)
-        // Palette is automatically allocated by PaletteAllocator.
+        // VRAM tile allocation and palette are handled automatically by the engine.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
             Fixed24_8.fromInt(120),
             Fixed24_8.fromInt(20), // start near the top bar
-            .{ .tile_index = 0, .priority = 1 },
+            .{ .priority = 1 },
         );
         try player_spr.setAnimation("flying");
 

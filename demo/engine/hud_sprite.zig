@@ -33,14 +33,13 @@ const Game = struct {
         });
 
         // 2. Initialize player AnimatedSprite (flying broom in world space)
-        // Broom uses 8-bpp 32x32 tiles spanning tile indices 0..255.
-        // Its palette is automatically allocated and uploaded by the engine.
+        // VRAM tile allocation and palette are handled automatically by the engine.
         var player_spr = try engine.AnimatedSprite.init(
             &broom.sheet,
             .static,
             Fixed24_8.fromInt(120),
             Fixed24_8.fromInt(100),
-            .{ .tile_index = 0, .priority = 1 },
+            .{ .priority = 1 },
         );
         try player_spr.setAnimation("flying");
 

@@ -84,7 +84,7 @@ Compiled `.gba` ROMs will be placed in `zig-out/bin/`. For assembly-level source
 
 ## 3. Interactive Demo ROMs
 
-Zamgba includes over 17 standalone instructional and technical demo ROMs. Key highlights include:
+Zamgba includes over 20 standalone instructional and technical demo ROMs. Key highlights include:
 
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
@@ -339,7 +339,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Mode 0 tiled background & sprite mapping
   - [x] PNG and palette conversion CLI tool (`zurag`)
   - [x] Dynamic VRAM allocator (`VramAllocator`) and VBlank DMA queue (`DmaQueue`)
-  - [x] High-performance streaming sprite animations (`flappy_tsetseg_streaming.gba`)
+  - [x] High-performance streaming sprite animations (`sprite_animation_streaming.gba`)
 - **Version 0.3.1** (Current): *TileMaps, 2D Camera, & LDtk Pipeline*
   - [x] Mode 0 background TileMap engine (`ScreenEntry`, `TileSet`, `TileMapLayer`)
   - [x] Multi-layer parallax background scrolling (`parallax_scroll.gba`)
@@ -371,7 +371,6 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
   - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
-
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)
