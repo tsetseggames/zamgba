@@ -321,14 +321,36 @@ pub const AnimatedSprite = struct {
         const spr = try Sprite.init(x, y, sheet.width, sheet.height);
 
         var vram_alloc: ?vram_allocator.VramAllocation = null;
+        var base_tile: u16 = 0;
+        var owns_vram = false;
+
         if (mode == .streaming) {
             const size = hal.oam.SpriteSize.fromDimensions(sheet.width, sheet.height) catch return error.InvalidDimensions;
             const alloc_res = vram_allocator.alloc(size, sheet.bpp) catch return error.OutOfVram;
             vram_alloc = alloc_res;
+            base_tile = alloc_res.tile_index;
+            owns_vram = true;
+        } else {
+            // mode == .static
+            if (options.tile_index) |explicit_index| {
+                vram_alloc = null;
+                base_tile = explicit_index;
+                owns_vram = false;
+            } else {
+                const total_units_usize = std.math.divCeil(usize, sheet.tiles.len, hal.specs.Tile.BYTES_4BPP) catch unreachable;
+                if (total_units_usize > hal.specs.Tile.TOTAL_OBJ_TILES) return error.OutOfVram;
+                const total_units = @as(u16, @intCast(total_units_usize));
+                const alloc_res = vram_allocator.allocUnits(total_units) catch return error.OutOfVram;
+                vram_alloc = alloc_res;
+                base_tile = alloc_res.tile_index;
+                owns_vram = true;
+            }
         }
         errdefer {
-            if (vram_alloc) |alloc_info| {
-                vram_allocator.free(alloc_info) catch {};
+            if (owns_vram) {
+                if (vram_alloc) |alloc_info| {
+                    vram_allocator.free(alloc_info) catch {};
+                }
             }
         }
 
@@ -354,7 +376,7 @@ pub const AnimatedSprite = struct {
             .sheet = sheet,
             .mode = mode,
             .vram_alloc = vram_alloc,
-            .base_tile_index = options.tile_index orelse 0,
+            .base_tile_index = base_tile,
             .current_frame = 0,
             .current_tag_index = null,
             .frame_timer = 0,
@@ -364,7 +386,7 @@ pub const AnimatedSprite = struct {
             .priority = options.priority,
             .is_preloaded = (mode == .streaming),
             .owns_palette = owns_pal,
-            .owns_vram = (mode == .streaming),
+            .owns_vram = owns_vram,
         };
 
         if (mode == .static and options.auto_preload) {
@@ -377,9 +399,12 @@ pub const AnimatedSprite = struct {
 
     /// Releases any allocated VRAM slot and any auto-allocated palette bank back to their allocators.
     pub fn deinit(self: *AnimatedSprite) void {
-        if (self.vram_alloc) |alloc_info| {
-            vram_allocator.free(alloc_info) catch {};
-            self.vram_alloc = null;
+        if (self.owns_vram) {
+            if (self.vram_alloc) |alloc_info| {
+                vram_allocator.free(alloc_info) catch {};
+                self.vram_alloc = null;
+            }
+            self.owns_vram = false;
         }
         if (self.owns_palette) {
             if (self.sheet.bpp == .bpp8) {
@@ -851,7 +876,7 @@ test "ANI002: AnimatedSprite init with static mode uses base tile_index and adva
         .tags = &[_]AnimationTag{},
     };
 
-    var anim_spr = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{});
+    var anim_spr = try AnimatedSprite.init(&dummy_sheet, .static, Fixed24_8.zero, Fixed24_8.zero, .{ .tile_index = 0 });
     defer anim_spr.deinit();
 
     try std.testing.expect(anim_spr.vram_alloc == null);
