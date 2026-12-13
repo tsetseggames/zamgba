@@ -318,7 +318,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
 
 | Topic | Relevant Documents |
 | :--- | :--- |
-| **Overview & Design** | [docs/motivation.md](docs/motivation.md) • [docs/architecture.md](docs/architecture.md) • [docs/features.md](docs/features.md) |
+| **Overview & Design** | [docs/motivation.md](docs/motivation.md) • [docs/architecture.md](docs/architecture.md) • [docs/features.md](docs/features.md) • [docs/lifecycle_architecture.md](docs/lifecycle_architecture.md) |
 | **Demos & Showcase** | [docs/demo.md](docs/demo.md) |
 | **Graphics & TileMaps** | [docs/tilemap.md](docs/tilemap.md) • [docs/camera.md](docs/camera.md) • [docs/palette_and_sprite_loading.md](docs/palette_and_sprite_loading.md) |
 | **Sprites & Memory** | [docs/sprite.md](docs/sprite.md) • [docs/vram_allocator.md](docs/vram_allocator.md) • [docs/tile_dma_queue.md](docs/tile_dma_queue.md) |
@@ -367,6 +367,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), and Flagship Prologue Showcase (`tsetseg_quest`)
   - [ ] Formally retire deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
+  - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)

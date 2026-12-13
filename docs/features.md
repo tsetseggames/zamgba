@@ -127,6 +127,10 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
 ## 4. Balanced Post-0.5.0 Long-Term Roadmap
 
 ### 4.1 Version 0.5.0: Actor Management, Animation State Machine, & Cartridge Save
+- **Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run`)**:
+  - Deterministic 5-stage frame pipeline: Pre-Tick (auto input polling & edge detection) -> User Tick (gameplay logic) -> Post-Tick (camera lerp & tilemap sync) -> VBlank IntrWait -> VBlank DMA & OAM commit.
+  - "Default to convenience, escape to control": Explicit escape hatches for modal input consumption (`consume()`), instant camera teleportation (`teleportTo()`), parallax ratio layers, and combat hitstop (`setGlobalTimeScale()`).
+  - Architectural reference: `docs/lifecycle_architecture.md`.
 - **Actor & Entity Lifecycle Pool (`ActorPool`)**:
   - Fixed-capacity contiguous entity storage with fast zero-allocation iteration.
   - Spatial partitioning and active window activation (culling inactive distant entities).
