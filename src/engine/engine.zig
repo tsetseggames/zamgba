@@ -70,6 +70,7 @@ pub fn initHardware() void {
     sprite_count = 0;
     active_camera = null;
     vram_allocator.reset();
+    palette.palette_allocator.reset();
     dma_queue.global_queue.reset();
     is_initialized = true;
 }
@@ -203,11 +204,13 @@ pub const input = @import("input.zig");
 pub const physics = @import("physics/physics.zig");
 pub const log = @import("log.zig");
 pub const vram_allocator = gfx2d.vram_allocator;
+pub const palette_allocator = &palette.palette_allocator;
 pub const dma_queue = gfx2d.dma_queue;
 
 test {
     _ = physics;
     _ = @import("sprite.zig");
+    _ = palette;
     _ = tilemap;
     _ = camera;
     _ = gfx2d;
