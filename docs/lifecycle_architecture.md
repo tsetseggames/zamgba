@@ -85,14 +85,15 @@ The engine loop strictly divides every 16.74 ms (60 Hz) frame into five determin
 Complete automation must never preclude specialized game design requirements. The engine provides explicit escape hatches for every automated subsystem:
 
 ```
-┌──────────────────────┬────────────────────────────┬─────────────────────────────┐
-│ Subsystem            │ Automated Default Behavior │ Manual Escape Hatch         │
-├──────────────────────┼────────────────────────────┼─────────────────────────────┤
-│ 1. Gamepad Input     │ Global hardware polling    │ Modal Focus / consume()     │
-│ 2. Camera Tracking   │ Smooth lerp & bounds clamp │ teleportTo() / setFrozen()  │
-│ 3. TileMap Scrolling │ Auto-sync camera to layers │ Parallax ratio / Auto-drift │
-│ 4. Sprite Animation  │ Auto-tick timers & stream  │ Manual pause / time-scale   │
-└──────────────────────┴────────────────────────────┴─────────────────────────────┘
+┌──────────────────────┬────────────────────────────┬─────────────────────────────────────┐
+│ Subsystem            │ Automated Default Behavior │ Manual Escape Hatch                 │
+├──────────────────────┼────────────────────────────┼─────────────────────────────────────┤
+│ 1. Gamepad Input     │ Global hardware polling    │ Modal Focus / consume()             │
+│ 2. Camera Tracking   │ Smooth lerp & bounds clamp │ teleportTo() / setFrozen()          │
+│ 3. TileMap Scrolling │ Auto-sync camera to layers │ Parallax ratio / Auto-drift         │
+│ 4. Sprite Animation  │ Auto-tick timers & stream  │ Manual pause / time-scale           │
+│ 5. Sprite VRAM Alloc │ Buddy Allocator (auto null)│ Manual tile_index (mergen planned)  │
+└──────────────────────┴────────────────────────────┴─────────────────────────────────────┘
 ```
 
 ---
@@ -192,6 +193,23 @@ High-quality 2D action games and RPGs frequently require breaking away from unif
   - The physics system allows substepping (`kinematics.moveAndCollide` with fixed sub-slices) within Stage 2.
   - The engine pipeline leaves physics integration inside Stage 2 (User Tick), preserving developer control over substep frequency and iterative constraint solving before Stage 3 rendering.
 
+### 4.8 VRAM Tile Allocation: Automated Buddy vs. Manual Tile Planning
+* **The Scenario**:
+  Managing the 32 KB OBJ VRAM (1024 base 32-byte slots) requires balancing ease-of-use with packing efficiency:
+  - Dynamic entities and rapid prototypes benefit from automatic runtime leasing without manual slot tracking.
+  - Large games with dense character rosters or massive sprite sets risk running out of tile space if internal fragmentation is unmonitored.
+* **Architectural Solution & Best Practices**:
+  1. **Automated Default (Buddy Allocator)**:
+     - Developers leave `options.tile_index = null`.
+     - The engine's zero-heap Buddy allocator dynamically manages power-of-2 ($2^N$) blocks for both `.streaming` and `.static` sprites, handling leasing and lifecycle reclamation upon `deinit()`.
+  2. **High-Control Escape Hatch (Manual `tile_index`)**:
+     - Developers explicitly specify `options.tile_index = <value>`, bypassing runtime buddy allocation (`vram_alloc = null`).
+  3. **Critical Hazard: Never Casually Mix Paradigms**:
+     - Mixing automatic Buddy allocation with manual `tile_index` within the same active scene without strict spatial partitioning causes silent tile overwrites and unpredictable visual corruption on hardware.
+  4. **Tooling-Driven Verification (`mergen` & Agent Skill)**:
+     - Standard developers rely on the Buddy allocator; `mergen vram` and the Agent Skill flag internal fragmentation waste.
+     - Advanced developers use `mergen vram` to plan tight, non-overlapping layouts and inject deterministic `tile_index` constants.
+
 ---
 
 ## 5. Proposed v0.5.0 Developer Experience
@@ -220,7 +238,7 @@ pub fn tick(self: *@This()) void {
 
 ---
 
-## 5. Architectural Implementation Plan (v0.5.0)
+## 6. Architectural Implementation Plan (v0.5.0)
 
 1. **Phase 1: Input Engine Refactor**
    - Integrate `InputState` directly into `zamgba.engine` with automatic pre-tick polling.

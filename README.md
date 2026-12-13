@@ -369,7 +369,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [ ] Formally retire deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
   - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
-  - [ ] Dual-track / segmented VRAM allocation (zero-waste Linear/Bump allocator for static scene assets + Buddy allocator for dynamic/particles)
+
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)
