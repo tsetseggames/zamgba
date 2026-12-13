@@ -114,17 +114,109 @@ var enemy = try engine.AnimatedSprite.init(&enemy_sheet, .static, x, y, .{
 
 ## 5. Stage 2 (v0.4.0): Automated Resource Allocators
 
-In v0.4.0, manual tracking of palette banks and tile offsets will become completely optional through two automatic managers:
+In v0.4.0, manual tracking of palette banks and tile offsets becomes completely optional through two automated managers.
 
-### 5.1 Automated VRAM Static Allocation
-- `AnimatedSprite.init(..., .static, ...)` will automatically request contiguous tile slots from the existing buddy allocator (`vram_allocator.alloc(total_frame_tiles)`).
-- Calling `anim.preloadStaticTiles()` will automatically transfer tile data into the allocated block without requiring manual calculation of `tile_index`.
-- `anim.deinit()` will free the allocated tile range back to the buddy pool.
+### 5.1 Automated Palette Allocator (`PaletteAllocator`)
 
-### 5.2 Automated Palette Allocator (`PaletteAllocator`)
-- Tracks the 16 4-bpp OBJ palette banks using a bitmask (`u16`).
-- Provides `allocBank() -> error{OutOfBanks}!u4` and `freeBank(bank: u4) void`.
-- `engine.loadSpritePaletteAuto(&sheet) -> !u4` automatically leases an available bank, uploads colors, and returns the assigned bank index.
+#### 5.1.1 Core Architecture & Data Structure
+- **Bank Leases & Reference Counting**: Tracks 16 4-bpp OBJ palette banks (Bank 0..15) with an array of reference counts (`ref_counts: [16]u16`).
+- **Palette Deduplication**: Caches the 16 colors of active banks (`cached_colors: [16][16]u16`). If a sprite requests a palette identical to an already leased bank, the allocator increments that bank's reference count and shares it, saving precious hardware banks.
+- **Buffer Abstraction**: Accepts a target memory buffer pointer (`pal_buffer: [*]volatile u16`) defaulting to `hal.MemorySections.OBJ_PALRAM`, allowing complete host-based unit test isolation with mock buffers.
+- **Global Singleton & Scene Lifecycle**: Exposed via engine singleton facade functions (`engine.allocSpritePalette`, `engine.freeObjPaletteBank`). Automatically reset during `engine.initHardware()` and `engine.resetScene()`.
+
+#### 5.1.2 4-bpp and 8-bpp Coexistence Rules
+1. **8-bpp Bank Range Reservation**:
+   - GBA hardware allows mixing 4-bpp and 8-bpp sprites simultaneously. However, 8-bpp sprites address the entire 256-color space starting at offset 0.
+   - When an 8-bpp sheet is loaded, the allocator calculates the required bank span:
+     $$\text{banks\_needed} = \left\lceil \frac{\text{colors.len}}{16} \right\rceil$$
+   - It reserves and locks Bank $0$ up to $\text{banks\_needed} - 1$ to prevent 4-bpp allocations from corrupting 8-bpp graphics.
+   - If an 8-bpp sprite uses all 256 colors, all 16 banks (Bank 0..15) are locked. Subsequent 4-bpp automatic allocations will fail with `error.OutOfPaletteBanks`.
+   - If an 8-bpp sprite uses only 32 colors, only Bank 0 and Bank 1 are locked. Bank 2..15 remain fully available for 4-bpp sprites.
+2. **Strict Error Handling**:
+   - The allocator never silently overwrites an occupied bank. If no compatible or free bank exists, it returns `error.OutOfPaletteBanks`.
+
+#### 5.1.3 API Signatures
+
+```zig
+pub const PaletteError = error{
+    OutOfPaletteBanks,
+    InvalidBank,
+};
+
+pub const PaletteAllocator = struct {
+    ref_counts: [16]u16 = [_]u16{0} ** 16,
+    cached_colors: [16][16]u16 = [_][16]u16{[_]u16{0} ** 16} ** 16,
+    is_8bpp_locked: [16]bool = [_]bool{false} ** 16,
+    pal_buffer: [*]volatile u16,
+
+    pub fn init(buffer: [*]volatile u16) PaletteAllocator;
+    pub fn reset(self: *PaletteAllocator) void;
+
+    /// Allocates or shares a 4-bpp bank for the given 16-color slice.
+    pub fn allocBank(self: *PaletteAllocator, colors: []const u16) PaletteError!u4;
+
+    /// Reserves banks starting from bank 0 for an 8-bpp palette slice.
+    pub fn alloc8Bpp(self: *PaletteAllocator, colors: []const u16) PaletteError!void;
+
+    /// Decrements the reference count of a bank and clears it if zero.
+    pub fn freeBank(self: *PaletteAllocator, bank: u4) void;
+    
+    /// Releases 8-bpp reservation.
+    pub fn free8Bpp(self: *PaletteAllocator, color_count: usize) void;
+};
+```
+
+#### 5.1.4 Usage Paradigms: Default (Automated) vs. Explicit (Escape Hatch)
+
+##### 1. Default Automated Usage (Zero Manual Bookkeeping)
+`AnimatedSprite.init` accepts an optional `palette_bank: ?u4 = null` in `Options`. When omitted or `null`, the sprite automatically requests a bank from the global `PaletteAllocator` and marks ownership:
+```zig
+// No manual sheet.loadPalette() call required!
+// Palette bank is automatically allocated, deduplicated, and uploaded.
+var player = try engine.AnimatedSprite.init(
+    &player_sheet,
+    .static,
+    x, y,
+    .{}, // palette_bank defaults to null -> auto allocated!
+);
+
+var enemy = try engine.AnimatedSprite.init(
+    &enemy_sheet,
+    .static,
+    x, y,
+    .{}, // Shares player's bank if palette is identical, or leases a new bank
+);
+
+// Automatic Cleanup on despawn/scene exit:
+// Decrements reference count and frees bank when no sprites use it.
+player.deinit();
+enemy.deinit();
+```
+
+##### 2. Explicit Escape Hatch (Manual Control)
+If developers require direct control over hardware banks or intentionally wish to alias palettes manually, they provide an explicit bank in `Options`:
+```zig
+// Manual assignment: completely bypasses the allocator and ref-counting.
+var ui_icon = try engine.AnimatedSprite.init(
+    &icon_sheet,
+    .static,
+    x, y,
+    .{ .palette_bank = 5 }, // Explicit Bank 5
+);
+
+// Explicit manual preloading via Stage 1 API:
+icon_sheet.loadPalette(5);
+
+// ui_icon.deinit() will NOT free Bank 5, leaving it intact.
+ui_icon.deinit();
+```
+
+---
+
+### 5.2 Automated VRAM Static Allocation
+- `AnimatedSprite.init(..., .static, ...)` with `tile_index: ?u16 = null` automatically requests contiguous tile slots from the existing buddy allocator (`vram_allocator.alloc(total_frame_tiles)`).
+- Calling `anim.preloadStaticTiles()` automatically transfers tile data into the allocated block without manual tile index arithmetic.
+- `anim.deinit()` frees the allocated tile range back to the buddy pool.
 
 ---
 
