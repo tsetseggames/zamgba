@@ -71,9 +71,19 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Priority 3: Dungeon floor, background landscape, and skybox.
 - **Demo**: `demo/engine/hud_tilemap.zig`.
 
-### 3.3 Bitmap Font & Typography Pipeline
-- **Tile Font Engine**: 8x8 tile-based font renderer operating in Mode 0 background or sprite layers.
-- **Tooling Extension (`zurag`)**: Ingests monochrome/color font sheets and emits compact glyph tables and ASCII mapping arrays.
+### 3.3 Bitmap Font, Typography & Localization Pipeline
+- **Core Font Formats & Specifications (`docs/bitmap_font.md`)**:
+  - Source formats: X11 BDF (plain-text, zero external C library dependencies) and 1-bit grid Atlas PNG sheets.
+  - Runtime format: Compact 1-bit-per-pixel (`1bpp`) row-aligned binary format (`.zbf`) and static `.zig` data tables (`codegen.zig`), saving 75% ROM storage compared to 4bpp sprite storage.
+  - Sizing standards for GBA screen (240×160): Latin/English 8×8 (hardware tile-aligned) and 5×7/6×8 (compact HUD); CJK 10×10 (compact) and 12×12 (recommended handheld golden ratio).
+  - Bundled open-source fonts: Ark Pixel Font (CJK 10px/12px) and Retro Pixel Font (Latin 8px), both licensed under OFL-1.1.
+- **Rendering Modes**:
+  - **Bitmap Modes (Mode 3 / Mode 5)**: Direct 1bpp ROM mask streaming using bitwise shifts with zero auxiliary RAM allocations.
+  - **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
+- **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
+  - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
+  - Deterministic Unicode Scanner (`zurag text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
+  - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
   - Typewriter text stream effect with configurable character reveal cadence.
   - Text formatting controls: line breaks, automatic word wrapping, pagination, and color bank switching.
