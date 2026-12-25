@@ -158,6 +158,19 @@ pub fn build(b: *std.Build) void {
     zurag_exe.root_module.addImport("zamgba-engine", engine_module);
     b.installArtifact(zurag_exe);
 
+    // ====================================================================
+    // Host Tool: useg (BDF Font to GBA 1bpp converter)
+    // ====================================================================
+    const useg_exe = b.addExecutable(.{
+        .name = "useg",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/useg/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    b.installArtifact(useg_exe);
+
     // Build step: Automatically convert tsetseg flying broom asset to Zig
     const convert_broom_sprite = b.addRunArtifact(zurag_exe);
     convert_broom_sprite.addArg("sprite");
@@ -356,6 +369,19 @@ pub fn build(b: *std.Build) void {
     zurag_unit_tests.root_module.addImport("zamgba-engine", engine_module);
     const run_zurag_unit_tests = b.addRunArtifact(zurag_unit_tests);
     test_step.dependOn(&run_zurag_unit_tests.step);
+
+    const useg_unit_tests = b.addTest(.{
+        .name = "useg-test",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/useg/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = true,
+        .use_lld = true,
+    });
+    const run_useg_unit_tests = b.addRunArtifact(useg_unit_tests);
+    test_step.dependOn(&run_useg_unit_tests.step);
 
     // If kcov is available on the host system, generate HTML coverage report into zig-out/tests/
     if (b.findProgram(.{ .names = &.{"kcov"} })) |kcov_path| {

@@ -323,7 +323,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
 | **Graphics & TileMaps** | [docs/tilemap.md](docs/tilemap.md) • [docs/camera.md](docs/camera.md) • [docs/palette_and_sprite_loading.md](docs/palette_and_sprite_loading.md) |
 | **Sprites & Memory** | [docs/sprite.md](docs/sprite.md) • [docs/vram_allocator.md](docs/vram_allocator.md) • [docs/tile_dma_queue.md](docs/tile_dma_queue.md) |
 | **Physics & Math** | [docs/collision.md](docs/collision.md) • [docs/fixed_number.md](docs/fixed_number.md) |
-| **Asset Pipeline** | [docs/tool_zurag_pic_conversion.md](docs/tool_zurag_pic_conversion.md) • [docs/png_decoder.md](docs/png_decoder.md) |
+| **Asset & Text Pipeline** | [docs/tool_zurag_pic_conversion.md](docs/tool_zurag_pic_conversion.md) • [docs/png_decoder.md](docs/png_decoder.md) • [docs/bitmap_font.md](docs/bitmap_font.md) • [docs/text_and_localization.md](docs/text_and_localization.md) |
 | **Hardware & Diagnostics** | [docs/compile.md](docs/compile.md) • [docs/irq_vblank.md](docs/irq_vblank.md) • [docs/debug_support.md](docs/debug_support.md) |
 
 ---

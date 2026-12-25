@@ -47,7 +47,7 @@ ZamGBA standardizes on two complementary format tiers:
 ## 4. 1bpp Packing & Storage Specifications
 
 ### Why 1bpp Over Existing 4bpp/8bpp Sprite Formats?
-`tools/zurag` natively packages sprites and tilemaps into hardware 4bpp (16 colors, 32 bytes/tile) or 8bpp (256 colors, 64 bytes/tile) formats. However:
+`tools/useg` natively packages bitmap fonts into compact 1-bit-per-pixel (1bpp) format, decoupled from `tools/zurag` sprite atlas containers. Specifically:
 - Fonts are monochrome masks (foreground vs. transparent/background).
 - Storing glyphs as 4bpp incurs a **4× memory penalty** (an 8×8 glyph becomes 32 bytes instead of 8 bytes; a set of 1,000 Chinese characters would inflate from ~24 KB to ~96 KB).
 - Therefore, font data is stored in ROM strictly as **1bpp**, decoupled from sprite atlas containers.
@@ -68,8 +68,8 @@ Byte 1: [Bit 7 (x=8) | Bit 6 (x=9) | ... | Bit 4 (x=11) | 0 0 0 0 (Padding)]
 - **12×12 Glyph**: 2 bytes/row (12 bits valid + 4 bits padding) × 12 rows = **24 bytes**. Row-aligned access avoids cross-byte bit-stitching on ARM7TDMI.
 - **16×16 Glyph**: 2 bytes/row × 16 rows = **32 bytes**.
 
-### In-Memory Representation in `tools/zurag`
-`tools/zurag` defines a lightweight intermediate representation for parsed glyphs:
+### In-Memory Representation in `tools/useg`
+`tools/useg` defines a lightweight intermediate representation for parsed glyphs:
 ```zig
 pub const Glyph1bpp = struct {
     codepoint: u21,
@@ -91,7 +91,7 @@ ZamGBA decouples font processing into three explicit, dependency-free stages:
 ```
 [ BDF / Atlas PNG ]
        │
-       ▼ (Stage 1: Offline Conversion via `tools/zurag`)
+       ▼ (Stage 1: Offline Conversion via `tools/useg`)
 [ Subsetting & Glyph Packing ] -> [ `.zbf` Binary or Generated `.zig` Data ]
        │
        ▼ (Stage 2: Target Data Structures)
@@ -101,7 +101,7 @@ ZamGBA decouples font processing into three explicit, dependency-free stages:
 [ Mode 3/5 Blitter or Mode 0 Tilemap Streamer ]
 ```
 
-### Stage 1: Offline Conversion (`tools/zurag font`)
+### Stage 1: Offline Conversion (`tools/useg font`)
 - **Parsing**: Reads input `.bdf` or atlas files entirely with `std`.
 - **Subsetting (Glyph Filtering)**: Extracts only the glyphs required by the game project or script texts to minimize ROM consumption.
 - **Emission**: Generates either a compact binary payload (`.zbf`) or a `.zig` source file with compile-time array declarations.

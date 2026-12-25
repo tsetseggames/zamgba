@@ -8,7 +8,7 @@ The Zamgba SDK provides high-level APIs for 2D games on the Game Boy Advance. It
 
 - **Tier 1 (HAL):** `zamgba.hal` — Direct register abstractions (`REG_DISPCNT`, `REG_BLDCNT`, `REG_VCOUNT`), memory section pointers (VRAM, EWRAM, IWRAM, IORAM, OAM, PALRAM), bare-metal boot sequence (`_start`, `_boot`), ROM header generation, and interrupt service routines.
 - **Tier 2 (ENGINE):** `zamgba.engine` — High-level game programming abstractions (`Sprite`, `AnimatedSprite`, `TileMapLayer`, `Camera2D`, `CollisionMap`, `Fixed24_8`, automated memory allocators, input managers).
-- **Tier 3 (TOOLING):** Companion native host tools (`zurag` asset compiler, `mergen` resource & binary auditor) and agent integration skills (`skills/zamgba/SKILL.md`).
+- **Tier 3 (TOOLING):** Companion native host tools (`zurag` asset compiler, `useg` font & localization compiler, `mergen` resource & binary auditor) and agent integration skills (`skills/zamgba/SKILL.md`).
 
 ---
 
@@ -82,7 +82,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
 - **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
   - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
-  - Deterministic Unicode Scanner (`zurag text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
+  - Deterministic Unicode Scanner (`useg text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
   - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
   - Typewriter text stream effect with configurable character reveal cadence.
