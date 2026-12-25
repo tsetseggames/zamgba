@@ -143,7 +143,28 @@ font_renderer.drawText(ctx, 80, 100, texts.strings.en.msg_start, colors.white);
 
 ---
 
-## 7. Key Benefits
+## 7. Architectural Decision: UTF-8 Slices vs. Pre-Indexed Glyphs
+
+A classic embedded optimization is pre-baking localized dialogue directly into glyph pointer arrays (`[]const *const Glyph`) or 16-bit glyph index arrays (`[]const u16`) at compile time. ZamGBA explicitly chooses to return standard UTF-8 string slices (`[]const u8`) for the following architectural reasons:
+
+1. **ROM Footprint Efficiency**:
+   - UTF-8 stores ASCII characters in **1 byte** and CJK characters in **3 bytes**.
+   - Glyph pointer arrays on 32-bit ARM require **4 bytes per character** across all text, inflating ROM footprint substantially for large dialogue scripts.
+   - Glyph indices (`u16`) require **2 bytes per character**, doubling storage for English/Latin text and UI labels.
+2. **Decoupling Text from Font Presentation**:
+   - Returning `[]const u8` decouples game script data from specific font assets.
+   - The same text string can be rendered with different fonts (e.g. 12px dialogue font, 16px title font, or 8px compact menu font) without generating duplicate glyph arrays for each font variant.
+3. **Unified Handling of Dynamic Text**:
+   - In-game text often involves dynamic formatting (e.g., `"HP: {d}"`, `"Got item: {s}"`).
+   - Dynamic strings can only be generated as runtime UTF-8 byte buffers. Keeping static dialogue as UTF-8 ensures a single, unified text rendering pipeline (`font_renderer.drawText(ctx, x, y, str, font)`).
+4. **Negligible CPU Overhead on ARM7TDMI**:
+   - Decoding UTF-8 via `std.unicode.Utf8View` requires only a few bitwise instructions per character (3–4 cycles for ASCII, ~10 cycles for CJK).
+   - Glyph table lookup uses $O(1)$ direct array access for ASCII and $O(\log N)$ binary search for CJK (~9 comparisons for 500 characters).
+   - In GBA graphics programming, the true performance bottleneck is VRAM bandwidth (writing pixel/tile data), not UTF-8 decoding or table search.
+
+---
+
+## 8. Key Benefits
 
 | Feature | ZamGBA Approach | GNU gettext / PO | Raw Index Arrays |
 | :--- | :--- | :--- | :--- |
