@@ -129,7 +129,9 @@ The engine provides clean, zero-allocation data structures:
   - Direct $O(1)$ table mapping for contiguous ASCII ranges (codepoints 32–126).
   - Sorted sparse index table `struct { codepoint: u21, data_offset: u32 }` using $O(\log N)$ binary search for wide Unicode/CJK characters.
 
-### Stage 3: Rendering Pipeline
+### Stage 3: Rendering Pipeline & API Design
+
+#### 1. Rendering Modes
 - **Bitmap Modes (Mode 3 / Mode 5)**:
   - Direct consumption of 1bpp ROM masks with zero extra RAM overhead.
   - Loops over the row bytes, testing each bit `(row_byte & (0x80 >> bit_idx)) != 0`.
@@ -138,6 +140,28 @@ The engine provides clean, zero-allocation data structures:
   - GBA background CharBlocks require 4bpp or 8bpp tile structures.
   - **Dynamic 1bpp-to-4bpp Expansion**: When uploading glyph tiles to VRAM CharBlocks, the engine expands 1 byte (8 pixels of 1bpp) into 4 bytes (8 pixels of 4bpp nibbles, referencing palette indices for text/transparent).
   - Keeps cartridge ROM storage minimal (75% savings over storing raw 4bpp tiles) while satisfying hardware video controller constraints.
+
+#### 2. Two-Tiered Rendering API (`drawGlyph` vs. `drawText`)
+The engine explicitly separates rasterization into two discrete functions:
+- **`drawGlyph(context, x, y, glyph, color)` (Low-Level Blitter)**:
+  - Focuses solely on rasterizing a single glyph's 1bpp bitmask at exact pixel coordinates $(x + \text{offset\_x}, y + \text{offset\_y})$.
+  - Grants higher-level gameplay systems fine-grained control for dialogue effects: typewriter reveal animations, per-character color highlight switches, floating damage numbers, and sine-wave wobble/shake text effects.
+- **`drawText(context, x, y, text, font, color)` (High-Level Typesetter)**:
+  - Sequentially decodes UTF-8 codepoints using `std.unicode.Utf8View`.
+  - Queries `font.getGlyph(codepoint)` and coordinates horizontal pen advancement (`x += glyph.advance_x`).
+  - Delegates actual pixel rasterization to `drawGlyph`.
+
+#### 3. Compile-Time Duck-Typing (`context: anytype`)
+- To ensure zero-overhead abstraction on the 16.78 MHz ARM7TDMI CPU, drawing contexts are accepted via compile-time duck-typing (`anytype`) rather than dynamic virtual table dispatch (`vtable`).
+- Requires only that `context` exposes `drawPixel(x: i32, y: i32, color: u16) void`.
+- Seamlessly interoperates with `Mode3Context`, `Mode5Context`, or host-side test harnesses (`MockContext`) with zero runtime memory or pointer indirection cost.
+
+#### 4. Coordinate System (`i32` vs. `Fixed24_8`)
+- Bitmap fonts are discrete 1:1 pixel grids rendered without subpixel antialiasing.
+- The font subsystem explicitly uses discrete integer pixel coordinates (`i32`) to:
+  1. Decouple rasterization from the physics/kinematics engine (`Fixed24_8`).
+  2. Eliminate unnecessary fixed-point conversion overhead during tight pixel-blitting inner loops.
+  3. Maintain consistency with existing 2D drawing primitives in `src/engine/gfx2d/`.
 
 ---
 
