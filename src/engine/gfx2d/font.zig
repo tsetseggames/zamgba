@@ -1,4 +1,6 @@
 const std = @import("std");
+const Color = @import("color.zig").Color;
+const Point2 = @import("point.zig").Point2;
 
 /// Runtime glyph metrics and 1bpp row-aligned bitmap slice.
 /// Compatible with generated glyph definitions emitted by `tools/useg`.
@@ -25,8 +27,7 @@ pub const TextOptions = struct {
 
 /// Diagnostic and positional feedback returned after rasterizing text.
 pub const TextResult = struct {
-    end_x: i32,
-    end_y: i32,
+    end_pos: Point2,
     rendered_bytes: usize,
     rendered_chars: usize,
     overflow_x: bool = false,
@@ -37,61 +38,142 @@ pub const TextResult = struct {
     }
 };
 
+fn bytesPerRow(width: u8) usize {
+    return @divCeil(@as(usize, width), 8);
+}
+
+fn getFontLineHeight(comptime Font: type, fallback_height: u8) i32 {
+    if (@hasDecl(Font, "line_height")) return @as(i32, Font.line_height);
+    return @as(i32, fallback_height);
+}
+
+fn lookupGlyph(comptime Font: type, codepoint: u21) ?Glyph {
+    return Font.getGlyph(codepoint);
+}
+
+const PenState = struct {
+    pos: Point2,
+    overflow_x: bool = false,
+    overflow_y: bool = false,
+
+    pub fn advance(
+        self: *PenState,
+        start_pos: Point2,
+        glyph: Glyph,
+        comptime Font: type,
+        options: TextOptions,
+    ) bool {
+        if (options.max_height) |max_height| {
+            if ((self.pos.y - start_pos.y) + @as(i32, glyph.height) > max_height) {
+                self.overflow_y = true;
+                return false;
+            }
+        }
+        if (options.max_width) |max_width| {
+            if ((self.pos.x - start_pos.x) + @as(i32, glyph.advance_x) > max_width) {
+                if (!options.wrap or self.pos.x == start_pos.x) {
+                    self.overflow_x = true;
+                    return false;
+                }
+                const font_line_height = getFontLineHeight(Font, glyph.height);
+                const next_y = self.pos.y + font_line_height + options.line_spacing;
+                if (options.max_height) |max_height| {
+                    if ((next_y - start_pos.y) + @as(i32, glyph.height) > max_height) {
+                        self.overflow_y = true;
+                        return false;
+                    }
+                }
+                self.pos.x = start_pos.x;
+                self.pos.y = next_y;
+                if ((self.pos.x - start_pos.x) + @as(i32, glyph.advance_x) > max_width) {
+                    self.overflow_x = true;
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+};
+
 /// Calculates horizontal pixel width of a UTF-8 string given a font.
-pub fn getTextWidth(text: []const u8, font: anytype) u32 {
-    _ = text;
-    _ = font;
-    return 0;
+pub fn getTextWidth(text: []const u8, comptime Font: type) u32 {
+    var width: u32 = 0;
+    const view = std.unicode.Utf8View.init(text) catch return 0;
+    var iter = view.iterator();
+    while (iter.nextCodepoint()) |codepoint| {
+        if (lookupGlyph(Font, codepoint)) |glyph| {
+            width += glyph.advance_x;
+        }
+    }
+    return width;
 }
 
 /// Draws a single 1bpp glyph to a drawing context.
 /// Context must implement `drawPixel(self, x: i32, y: i32, color: u16) void`.
 pub fn drawGlyph(
     context: anytype,
-    x: i32,
-    y: i32,
+    pos: Point2,
     glyph: Glyph,
-    color: u16,
+    color: Color,
 ) void {
-    _ = context;
-    _ = x;
-    _ = y;
-    _ = glyph;
-    _ = color;
+    const raw_color = color.toBgr555();
+    const origin_x = pos.x + glyph.offset_x;
+    const origin_y = pos.y + glyph.offset_y;
+    const row_bytes = bytesPerRow(glyph.width);
+
+    for (0..glyph.height) |row| {
+        const row_offset = row * row_bytes;
+        for (0..glyph.width) |col| {
+            const byte_idx = row_offset + (col / 8);
+            const bit_idx: u3 = @intCast(col % 8);
+            const mask = @as(u8, 0x80) >> bit_idx;
+            if ((glyph.bitmap[byte_idx] & mask) != 0) {
+                const px = origin_x + @as(i32, @intCast(col));
+                const py = origin_y + @as(i32, @intCast(row));
+                context.drawPixel(px, py, raw_color);
+            }
+        }
+    }
 }
 
-/// Draws a UTF-8 encoded text string to a drawing context with default options.
+/// Draws a UTF-8 encoded text string to a drawing context with custom bounds, wrapping, and overflow diagnostics.
+/// Pass `.{}` for default formatting options.
 pub fn drawText(
     context: anytype,
-    x: i32,
-    y: i32,
+    pos: Point2,
     text: []const u8,
-    font: anytype,
-    color: u16,
-) TextResult {
-    return drawTextWithOptions(context, x, y, text, font, color, .{});
-}
-
-/// Draws a UTF-8 encoded text string with custom bounds, wrapping, and overflow diagnostics.
-pub fn drawTextWithOptions(
-    context: anytype,
-    x: i32,
-    y: i32,
-    text: []const u8,
-    font: anytype,
-    color: u16,
+    comptime Font: type,
+    color: Color,
     options: TextOptions,
 ) TextResult {
-    _ = context;
-    _ = text;
-    _ = font;
-    _ = color;
-    _ = options;
-    return .{
-        .end_x = x,
-        .end_y = y,
+    var pen = PenState{ .pos = pos };
+    var rendered_bytes: usize = 0;
+    var rendered_chars: usize = 0;
+
+    const view = std.unicode.Utf8View.init(text) catch return .{
+        .end_pos = pos,
         .rendered_bytes = 0,
         .rendered_chars = 0,
+    };
+    var iter = view.iterator();
+    while (iter.nextCodepointSlice()) |slice| {
+        const codepoint = std.unicode.utf8Decode(slice) catch break;
+        const glyph = lookupGlyph(Font, codepoint) orelse continue;
+
+        if (!pen.advance(pos, glyph, Font, options)) break;
+
+        drawGlyph(context, pen.pos, glyph, color);
+        pen.pos.x += glyph.advance_x;
+        rendered_chars += 1;
+        rendered_bytes += slice.len;
+    }
+
+    return .{
+        .end_pos = pen.pos,
+        .rendered_bytes = rendered_bytes,
+        .rendered_chars = rendered_chars,
+        .overflow_x = pen.overflow_x,
+        .overflow_y = pen.overflow_y,
     };
 }
 
@@ -131,16 +213,16 @@ test "[FNT001: draw single 1bpp glyph to context with correct bitmask decoding]"
         .bitmap = &t_bitmap,
     };
 
-    drawGlyph(&ctx, 0, 0, glyph, 0x7FFF);
+    drawGlyph(&ctx, Point2.init(0, 0), glyph, Color.WHITE);
 
     // Row 0 should be fully set across 8 pixels
     for (0..8) |col| {
-        try std.testing.expectEqual(@as(u16, 0x7FFF), ctx.pixels[0][col]);
+        try std.testing.expectEqual(Color.WHITE.toBgr555(), ctx.pixels[0][col]);
     }
     // Row 1 should have bits 3 and 4 set (0x18 = 0001 1000)
     try std.testing.expectEqual(@as(u16, 0), ctx.pixels[1][2]);
-    try std.testing.expectEqual(@as(u16, 0x7FFF), ctx.pixels[1][3]);
-    try std.testing.expectEqual(@as(u16, 0x7FFF), ctx.pixels[1][4]);
+    try std.testing.expectEqual(Color.WHITE.toBgr555(), ctx.pixels[1][3]);
+    try std.testing.expectEqual(Color.WHITE.toBgr555(), ctx.pixels[1][4]);
     try std.testing.expectEqual(@as(u16, 0), ctx.pixels[1][5]);
     // Row 7 should be empty
     try std.testing.expectEqual(@as(u16, 0), ctx.pixels[7][3]);
@@ -160,10 +242,10 @@ test "[FNT002: respect glyph offset_x and offset_y relative to pen position]" {
         .bitmap = &dot_bitmap,
     };
 
-    drawGlyph(&ctx, 10, 10, glyph, 0x001F);
+    drawGlyph(&ctx, Point2.init(10, 10), glyph, Color.RED);
 
     // Pen at (10, 10) + offset (2, 3) + pixel (0, 0) => (12, 13)
-    try std.testing.expectEqual(@as(u16, 0x001F), ctx.pixels[13][12]);
+    try std.testing.expectEqual(Color.RED.toBgr555(), ctx.pixels[13][12]);
     try std.testing.expectEqual(@as(u16, 0), ctx.pixels[10][10]);
 }
 
@@ -197,15 +279,15 @@ test "[FNT003: draw utf8 string across multiple characters with advance_x cursor
         }
     };
 
-    const res = drawText(&ctx, 0, 0, "AB", DummyFont, 0x03E0);
+    const res = drawText(&ctx, Point2.init(0, 0), "AB", DummyFont, Color.GREEN, .{});
 
     // First char 'A' placed at x=0 => pixel at (0, 0)
-    try std.testing.expectEqual(@as(u16, 0x03E0), ctx.pixels[0][0]);
+    try std.testing.expectEqual(Color.GREEN.toBgr555(), ctx.pixels[0][0]);
     // 'A' has advance_x = 8, so second char 'B' placed at x=8 => pixel at (8, 0)
-    try std.testing.expectEqual(@as(u16, 0x03E0), ctx.pixels[0][8]);
+    try std.testing.expectEqual(Color.GREEN.toBgr555(), ctx.pixels[0][8]);
 
-    try std.testing.expectEqual(@as(i32, 14), res.end_x); // 0 + 8 + 6 = 14
-    try std.testing.expectEqual(@as(i32, 0), res.end_y);
+    try std.testing.expectEqual(@as(i32, 14), res.end_pos.x); // 0 + 8 + 6 = 14
+    try std.testing.expectEqual(@as(i32, 0), res.end_pos.y);
     try std.testing.expectEqual(@as(usize, 2), res.rendered_bytes);
     try std.testing.expectEqual(@as(usize, 2), res.rendered_chars);
     try std.testing.expect(!res.hasOverflow());
@@ -264,7 +346,7 @@ test "[FNT005: detect horizontal and vertical overflow with TextOptions]" {
     };
 
     // max_width=12: first 'A' fits (0..8 <= 12), second 'A' would reach 16 (> 12)
-    const res_x = drawTextWithOptions(&ctx, 0, 0, "AAA", DummyFont, 0x03E0, .{
+    const res_x = drawText(&ctx, Point2.init(0, 0), "AAA", DummyFont, Color.GREEN, .{
         .max_width = 12,
     });
     try std.testing.expect(res_x.overflow_x);
@@ -272,7 +354,7 @@ test "[FNT005: detect horizontal and vertical overflow with TextOptions]" {
     try std.testing.expectEqual(@as(usize, 1), res_x.rendered_chars);
 
     // max_height=6: glyph height is 8 (> 6), so vertical overflow occurs immediately
-    const res_y = drawTextWithOptions(&ctx, 0, 0, "A", DummyFont, 0x03E0, .{
+    const res_y = drawText(&ctx, Point2.init(0, 0), "A", DummyFont, Color.GREEN, .{
         .max_height = 6,
     });
     try std.testing.expect(res_y.overflow_y);
@@ -302,7 +384,7 @@ test "[FNT006: wrap text across multiple lines when exceeding max_width]" {
 
     // Drawing "AA" with max_width=10 and wrap=true:
     // First 'A' fits at (0, 0). Next 'A' exceeds 10, so wraps to (0, 0 + line_height(8) + line_spacing(2) = 10).
-    const res = drawTextWithOptions(&ctx, 0, 0, "AA", DummyFont, 0x03E0, .{
+    const res = drawText(&ctx, Point2.init(0, 0), "AA", DummyFont, Color.GREEN, .{
         .max_width = 10,
         .wrap = true,
         .line_spacing = 2,
@@ -311,9 +393,9 @@ test "[FNT006: wrap text across multiple lines when exceeding max_width]" {
     try std.testing.expect(!res.hasOverflow());
     try std.testing.expectEqual(@as(usize, 2), res.rendered_chars);
     // Pixel for first char at (0, 0)
-    try std.testing.expectEqual(@as(u16, 0x03E0), ctx.pixels[0][0]);
+    try std.testing.expectEqual(Color.GREEN.toBgr555(), ctx.pixels[0][0]);
     // Pixel for second char wrapped to (0, 10)
-    try std.testing.expectEqual(@as(u16, 0x03E0), ctx.pixels[10][0]);
-    try std.testing.expectEqual(@as(i32, 8), res.end_x);
-    try std.testing.expectEqual(@as(i32, 10), res.end_y);
+    try std.testing.expectEqual(Color.GREEN.toBgr555(), ctx.pixels[10][0]);
+    try std.testing.expectEqual(@as(i32, 8), res.end_pos.x);
+    try std.testing.expectEqual(@as(i32, 10), res.end_pos.y);
 }
