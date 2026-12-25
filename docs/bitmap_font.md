@@ -82,6 +82,22 @@ pub const Glyph1bpp = struct {
 };
 ```
 
+#### Field Mapping from Source `BdfGlyph`:
+| `Glyph1bpp` Field | Source in `BdfGlyph` | Type | Purpose |
+| :--- | :--- | :--- | :--- |
+| `codepoint` | `bdf_glyph.codepoint` | `u21` | Unicode scalar value (U+0000..U+10FFFF) |
+| `width` | `bdf_glyph.bbx.width` | `u8` | Effective glyph bounding box width |
+| `height` | `bdf_glyph.bbx.height` | `u8` | Effective glyph bounding box height |
+| `advance_x` | `@intCast(bdf_glyph.dwidth_x)` | `u8` | Horizontal pen advance distance (in pixels) |
+| `offset_x` | `bdf_glyph.bbx.x_offset` | `i8` | Horizontal offset relative to pen position |
+| `offset_y` | `bdf_glyph.bbx.y_offset` | `i8` | Vertical baseline offset (positive = above, negative = below) |
+| `bitmap` | Packed from `bdf_glyph.hex_rows` | `[]const u8` | Row-aligned 1bpp binary bitstream |
+
+#### Why `advance_y` (BDF `dwidth_y`) is Omitted:
+In standard GBA UI, HUDs, and dialogue boxes, typography is exclusively horizontal. In all horizontal dot-matrix fonts, `dwidth_y` is identically `0`. Furthermore:
+1. **ROM Conservation**: Omitting `advance_y` saves 1 to 3 KB of cartridge ROM across full CJK character sets and eliminates structure padding alignment overhead on the 32-bit ARM7TDMI bus.
+2. **Renderer Responsibilities**: Multi-line layouts and line breaking are driven globally by the font/renderer (e.g., `font.line_height` or `bbx.height + line_spacing`), rather than per-glyph vertical displacements.
+
 ---
 
 ## 5. Architecture: Three-Stage Pipeline

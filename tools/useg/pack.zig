@@ -1,6 +1,24 @@
 const std = @import("std");
 const bdf = @import("bdf.zig");
 
+/// Intermediate representation of a packed 1bpp glyph.
+///
+/// Mapping from BdfGlyph:
+/// | Glyph1bpp Field  | Source in BdfGlyph          | Purpose                                                    |
+/// | :--------------- | :-------------------------- | :--------------------------------------------------------- |
+/// | codepoint: u21   | bdf_glyph.codepoint         | Unicode scalar value (U+0000..U+10FFFF)                    |
+/// | width: u8        | bdf_glyph.bbx.width         | Effective pixel bounding box width                         |
+/// | height: u8       | bdf_glyph.bbx.height        | Effective pixel bounding box height                        |
+/// | advance_x: u8    | @intCast(bdf_glyph.dwidth_x)| Horizontal pen advance distance (in pixels)                |
+/// | offset_x: i8     | bdf_glyph.bbx.x_offset      | Horizontal offset relative to pen origin                   |
+/// | offset_y: i8     | bdf_glyph.bbx.y_offset      | Vertical baseline offset (positive = above, negative = below)|
+/// | bitmap: []const u8| packed from hex_rows       | Row-aligned 1bpp binary bitstream                          |
+///
+/// Note on omitting `advance_y` (corresponding to BDF `dwidth_y`):
+/// In horizontal typography (the standard for all GBA UI and dialogue), `dwidth_y` is identically 0.
+/// Multiline flow and line wrapping are managed globally by the font/renderer (e.g., `line_height`),
+/// not on a per-glyph basis. Omitting `advance_y` saves 1 to 3 KB of ROM space across CJK character sets
+/// and eliminates structure alignment padding on the 32-bit ARM7TDMI bus.
 pub const Glyph1bpp = struct {
     codepoint: u21,
     width: u8,
@@ -23,7 +41,7 @@ pub const PackError = error{
 };
 
 pub fn bytesPerRow(width: u8) usize {
-    return (@as(usize, width) + 7) / 8;
+    return @divCeil(@as(usize, width), 8);
 }
 
 pub fn bitmapSize(width: u8, height: u8) usize {
@@ -168,4 +186,34 @@ test "[PCK005: reject empty or dimension-mismatched hex bitmap rows]" {
     };
 
     try std.testing.expectError(error.MismatchedRowCount, packGlyph(std.testing.allocator, bdf_glyph));
+}
+
+test "[PCK006: reject invalid hex length or non-hex characters]" {
+    // Odd or incorrect hex length for 8x8 (expected 2 hex chars per row)
+    const odd_hex_rows = [_][]const u8{
+        "1", "3C", "66", "7E", "66", "66", "66", "00",
+    };
+    const bdf_odd = bdf.BdfGlyph{
+        .name = "odd",
+        .codepoint = 65,
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 8, .x_offset = 0, .y_offset = 0 },
+        .hex_rows = &odd_hex_rows,
+    };
+    try std.testing.expectError(error.InvalidHexLength, packGlyph(std.testing.allocator, bdf_odd));
+
+    // Non-hex character
+    const bad_hex_rows = [_][]const u8{
+        "1Z", "3C", "66", "7E", "66", "66", "66", "00",
+    };
+    const bdf_bad = bdf.BdfGlyph{
+        .name = "bad",
+        .codepoint = 65,
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 8, .x_offset = 0, .y_offset = 0 },
+        .hex_rows = &bad_hex_rows,
+    };
+    try std.testing.expectError(error.InvalidHexCharacter, packGlyph(std.testing.allocator, bdf_bad));
 }
