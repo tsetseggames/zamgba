@@ -29,9 +29,9 @@ pub fn parseFontArgs(args: []const []const u8) !FontCliArgs {
     return error.Unimplemented;
 }
 
-pub fn main() !void {
-    const stdout = std.io.getStdOut().writer();
-    try stdout.print("useg: ZamGBA Font & Localization Tool\n", .{});
+pub fn main(init: std.process.Init) !void {
+    _ = init;
+    std.debug.print("useg: ZamGBA Font & Localization Tool\n", .{});
 }
 
 // ============================================================================
