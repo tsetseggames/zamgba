@@ -8,7 +8,7 @@ pub const CodegenError = error{
 };
 
 pub const CodegenOptions = struct {
-    font_name: []const u8 = "default_font",
+    font_name: []const u8 = "zamgba_default_font",
     line_height: u8 = 12,
     base_line: i8 = 0,
 };
