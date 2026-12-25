@@ -37,7 +37,6 @@ pub const PackError = error{
     MismatchedRowCount,
     InvalidHexLength,
     InvalidHexCharacter,
-    Unimplemented,
 };
 
 pub fn bytesPerRow(width: u8) usize {
@@ -48,10 +47,45 @@ pub fn bitmapSize(width: u8, height: u8) usize {
     return bytesPerRow(width) * @as(usize, height);
 }
 
-pub fn packGlyph(allocator: std.mem.Allocator, bdf_glyph: bdf.BdfGlyph) !Glyph1bpp {
-    _ = allocator;
-    _ = bdf_glyph;
-    return error.Unimplemented;
+fn parseHexByte(high: u8, low: u8) PackError!u8 {
+    const h = std.fmt.charToDigit(high, 16) catch return error.InvalidHexCharacter;
+    const l = std.fmt.charToDigit(low, 16) catch return error.InvalidHexCharacter;
+    return (@as(u8, h) << 4) | @as(u8, l);
+}
+
+pub fn packGlyph(allocator: std.mem.Allocator, bdf_glyph: bdf.BdfGlyph) (PackError || std.mem.Allocator.Error)!Glyph1bpp {
+    if (bdf_glyph.hex_rows.len != bdf_glyph.bbx.height) {
+        return error.MismatchedRowCount;
+    }
+
+    const row_bytes = bytesPerRow(bdf_glyph.bbx.width);
+    const expected_hex_len = row_bytes * 2;
+    const total_size = bitmapSize(bdf_glyph.bbx.width, bdf_glyph.bbx.height);
+
+    const buf = try allocator.alloc(u8, total_size);
+    errdefer allocator.free(buf);
+
+    var offset: usize = 0;
+    for (bdf_glyph.hex_rows) |row| {
+        if (row.len != expected_hex_len) {
+            return error.InvalidHexLength;
+        }
+        var i: usize = 0;
+        while (i < expected_hex_len) : (i += 2) {
+            buf[offset] = try parseHexByte(row[i], row[i + 1]);
+            offset += 1;
+        }
+    }
+
+    return Glyph1bpp{
+        .codepoint = bdf_glyph.codepoint,
+        .width = bdf_glyph.bbx.width,
+        .height = bdf_glyph.bbx.height,
+        .advance_x = @intCast(bdf_glyph.dwidth_x),
+        .offset_x = bdf_glyph.bbx.x_offset,
+        .offset_y = bdf_glyph.bbx.y_offset,
+        .bitmap = buf,
+    };
 }
 
 // ============================================================================

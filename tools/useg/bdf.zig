@@ -38,44 +38,149 @@ pub const BdfError = error{
     Unimplemented,
 };
 
-pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    errdefer arena.deinit();
-    const aa = arena.allocator();
-
-    var line_iter = std.mem.splitScalar(u8, content, '\n');
-
-    // 1. Verify header
-    var found_startfont = false;
-    var font_name: ?[]const u8 = null;
-    var font_bbx: ?BoundingBox = null;
-    var default_char: ?u21 = null;
-    var glyphs: std.ArrayList(BdfGlyph) = .empty;
-    var has_endfont = false;
-
-    // Check first non-empty line is STARTFONT
+fn verifyStartFont(line_iter: *std.mem.SplitIterator(u8, .scalar)) !void {
     while (line_iter.next()) |raw_line| {
         const line = std.mem.trimEnd(u8, raw_line, "\r");
         if (line.len == 0) continue;
         if (!std.mem.startsWith(u8, line, "STARTFONT")) {
             return error.InvalidBdfHeader;
         }
-        found_startfont = true;
-        break;
+        return;
     }
-    if (!found_startfont) return error.InvalidBdfHeader;
+    return error.InvalidBdfHeader;
+}
 
-    // State machine for parsing BDF lines
+fn parseBoundingBox(token_iter: *std.mem.TokenIterator(u8, .scalar), err: BdfError) !BoundingBox {
+    const w_str = token_iter.next() orelse return err;
+    const h_str = token_iter.next() orelse return err;
+    const x_str = token_iter.next() orelse return err;
+    const y_str = token_iter.next() orelse return err;
+    return BoundingBox{
+        .width = std.fmt.parseInt(u8, w_str, 10) catch return err,
+        .height = std.fmt.parseInt(u8, h_str, 10) catch return err,
+        .x_offset = std.fmt.parseInt(i8, x_str, 10) catch return err,
+        .y_offset = std.fmt.parseInt(i8, y_str, 10) catch return err,
+    };
+}
+
+fn parseDefaultChar(token_iter: *std.mem.TokenIterator(u8, .scalar)) ?u21 {
+    const val_str = token_iter.next() orelse return null;
+    return std.fmt.parseInt(u21, val_str, 10) catch null;
+}
+
+fn parseEncoding(token_iter: *std.mem.TokenIterator(u8, .scalar)) !?u21 {
+    const enc_str = token_iter.next() orelse return error.InvalidEncoding;
+    const enc_val = std.fmt.parseInt(i64, enc_str, 10) catch return error.InvalidEncoding;
+    if (enc_val >= 0 and enc_val <= std.math.maxInt(u21)) {
+        return @intCast(enc_val);
+    }
+    return null;
+}
+
+fn parseDwidth(token_iter: *std.mem.TokenIterator(u8, .scalar), dx: *i16, dy: *i16) !void {
+    const dx_str = token_iter.next() orelse return error.MalformedGlyph;
+    const dy_str = token_iter.next() orelse "0";
+    dx.* = std.fmt.parseInt(i16, dx_str, 10) catch return error.MalformedGlyph;
+    dy.* = std.fmt.parseInt(i16, dy_str, 10) catch return error.MalformedGlyph;
+}
+
+/// Internal transient builder for parsing a BDF glyph.
+///
+/// Distinction from `BdfGlyph`:
+/// - `GlyphBuilder` represents a mutable in-progress state during line-by-line parsing.
+///   It uses optionals (`?u21`, `?BoundingBox`) to detect missing required BDF tags
+///   (`ENCODING`, `BBX`) and a dynamically resizable `ArrayList` for hex rows.
+/// - `BdfGlyph` is the final immutable product with validated, non-null fields and an
+///   arena-backed slice (`[]const []const u8`), guaranteeing strong-typed safety
+///   for downstream stages (`pack.zig`, `codegen.zig`).
+const GlyphBuilder = struct {
+    name: []const u8 = "",
+    codepoint: ?u21 = null,
+    dwidth_x: i16 = 0,
+    dwidth_y: i16 = 0,
+    bbx: ?BoundingBox = null,
+    hex_rows: std.ArrayList([]const u8) = .empty,
+
+    fn reset(self: *GlyphBuilder, name: []const u8) void {
+        self.name = name;
+        self.codepoint = null;
+        self.dwidth_x = 0;
+        self.dwidth_y = 0;
+        self.bbx = null;
+        self.hex_rows.clearRetainingCapacity();
+    }
+
+    fn finish(self: *GlyphBuilder, aa: std.mem.Allocator) !BdfGlyph {
+        const bbx = self.bbx orelse return error.MalformedGlyph;
+        const cp = self.codepoint orelse return error.MalformedGlyph;
+        const rows = try self.hex_rows.toOwnedSlice(aa);
+        self.hex_rows = .empty;
+        return BdfGlyph{
+            .name = self.name,
+            .codepoint = cp,
+            .dwidth_x = self.dwidth_x,
+            .dwidth_y = self.dwidth_y,
+            .bbx = bbx,
+            .hex_rows = rows,
+        };
+    }
+
+    fn handleTag(
+        self: *GlyphBuilder,
+        aa: std.mem.Allocator,
+        line: []const u8,
+        tag: []const u8,
+        token_iter: *std.mem.TokenIterator(u8, .scalar),
+        in_properties: *bool,
+        in_glyph: *bool,
+        in_bitmap: *bool,
+        font_name: *?[]const u8,
+        font_bbx: *?BoundingBox,
+        default_char: *?u21,
+    ) !void {
+        if (std.mem.eql(u8, tag, "FONT")) {
+            font_name.* = try aa.dupe(u8, std.mem.trimStart(u8, line[tag.len..], " "));
+        } else if (std.mem.eql(u8, tag, "FONTBOUNDINGBOX")) {
+            font_bbx.* = try parseBoundingBox(token_iter, error.MissingBoundingBox);
+        } else if (std.mem.eql(u8, tag, "STARTPROPERTIES")) {
+            in_properties.* = true;
+        } else if (std.mem.eql(u8, tag, "ENDPROPERTIES")) {
+            in_properties.* = false;
+        } else if (in_properties.* and std.mem.eql(u8, tag, "DEFAULT_CHAR")) {
+            default_char.* = parseDefaultChar(token_iter);
+        } else if (std.mem.eql(u8, tag, "STARTCHAR")) {
+            in_glyph.* = true;
+            self.reset(try aa.dupe(u8, std.mem.trimStart(u8, line[tag.len..], " ")));
+        } else if (in_glyph.* and std.mem.eql(u8, tag, "ENCODING")) {
+            self.codepoint = try parseEncoding(token_iter);
+        } else if (in_glyph.* and std.mem.eql(u8, tag, "DWIDTH")) {
+            try parseDwidth(token_iter, &self.dwidth_x, &self.dwidth_y);
+        } else if (in_glyph.* and std.mem.eql(u8, tag, "BBX")) {
+            self.bbx = try parseBoundingBox(token_iter, error.MalformedGlyph);
+        } else if (in_glyph.* and std.mem.eql(u8, tag, "BITMAP")) {
+            in_bitmap.* = true;
+        }
+    }
+};
+
+pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const aa = arena.allocator();
+
+    var line_iter = std.mem.splitScalar(u8, content, '\n');
+    try verifyStartFont(&line_iter);
+
+    var font_name: ?[]const u8 = null;
+    var font_bbx: ?BoundingBox = null;
+    var default_char: ?u21 = null;
+    var glyphs: std.ArrayList(BdfGlyph) = .empty;
+    var has_endfont = false;
+
     var in_properties = false;
     var in_glyph = false;
     var in_bitmap = false;
-
-    var cur_glyph_name: []const u8 = "";
-    var cur_codepoint: ?u21 = null;
-    var cur_dwidth_x: i16 = 0;
-    var cur_dwidth_y: i16 = 0;
-    var cur_glyph_bbx: ?BoundingBox = null;
-    var cur_hex_rows: std.ArrayList([]const u8) = .empty;
+    var cur_glyph = GlyphBuilder{};
 
     while (line_iter.next()) |raw_line| {
         const line = std.mem.trimEnd(u8, raw_line, "\r");
@@ -85,86 +190,31 @@ pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
             if (std.mem.eql(u8, line, "ENDCHAR")) {
                 in_bitmap = false;
                 in_glyph = false;
-                const bbx = cur_glyph_bbx orelse return error.MalformedGlyph;
-                const cp = cur_codepoint orelse return error.MalformedGlyph;
-                try glyphs.append(aa, .{
-                    .name = cur_glyph_name,
-                    .codepoint = cp,
-                    .dwidth_x = cur_dwidth_x,
-                    .dwidth_y = cur_dwidth_y,
-                    .bbx = bbx,
-                    .hex_rows = try cur_hex_rows.toOwnedSlice(aa),
-                });
-                cur_hex_rows = .empty;
+                try glyphs.append(aa, try cur_glyph.finish(aa));
                 continue;
             }
-            // Each bitmap line is a hex string
-            try cur_hex_rows.append(aa, try aa.dupe(u8, line));
+            try cur_glyph.hex_rows.append(aa, try aa.dupe(u8, line));
             continue;
         }
 
         var token_iter = std.mem.tokenizeScalar(u8, line, ' ');
         const tag = token_iter.next() orelse continue;
-
-        if (std.mem.eql(u8, tag, "FONT")) {
-            const rest = std.mem.trimStart(u8, line[tag.len..], " ");
-            font_name = try aa.dupe(u8, rest);
-        } else if (std.mem.eql(u8, tag, "FONTBOUNDINGBOX")) {
-            const w_str = token_iter.next() orelse return error.MissingBoundingBox;
-            const h_str = token_iter.next() orelse return error.MissingBoundingBox;
-            const x_str = token_iter.next() orelse return error.MissingBoundingBox;
-            const y_str = token_iter.next() orelse return error.MissingBoundingBox;
-            font_bbx = BoundingBox{
-                .width = std.fmt.parseInt(u8, w_str, 10) catch return error.MissingBoundingBox,
-                .height = std.fmt.parseInt(u8, h_str, 10) catch return error.MissingBoundingBox,
-                .x_offset = std.fmt.parseInt(i8, x_str, 10) catch return error.MissingBoundingBox,
-                .y_offset = std.fmt.parseInt(i8, y_str, 10) catch return error.MissingBoundingBox,
-            };
-        } else if (std.mem.eql(u8, tag, "STARTPROPERTIES")) {
-            in_properties = true;
-        } else if (std.mem.eql(u8, tag, "ENDPROPERTIES")) {
-            in_properties = false;
-        } else if (in_properties and std.mem.eql(u8, tag, "DEFAULT_CHAR")) {
-            if (token_iter.next()) |val_str| {
-                default_char = std.fmt.parseInt(u21, val_str, 10) catch null;
-            }
-        } else if (std.mem.eql(u8, tag, "STARTCHAR")) {
-            in_glyph = true;
-            const rest = std.mem.trimStart(u8, line[tag.len..], " ");
-            cur_glyph_name = try aa.dupe(u8, rest);
-            cur_codepoint = null;
-            cur_dwidth_x = 0;
-            cur_dwidth_y = 0;
-            cur_glyph_bbx = null;
-            cur_hex_rows.clearRetainingCapacity();
-        } else if (in_glyph and std.mem.eql(u8, tag, "ENCODING")) {
-            const enc_str = token_iter.next() orelse return error.InvalidEncoding;
-            const enc_val = std.fmt.parseInt(i64, enc_str, 10) catch return error.InvalidEncoding;
-            if (enc_val >= 0 and enc_val <= std.math.maxInt(u21)) {
-                cur_codepoint = @intCast(enc_val);
-            }
-        } else if (in_glyph and std.mem.eql(u8, tag, "DWIDTH")) {
-            const dx_str = token_iter.next() orelse return error.MalformedGlyph;
-            const dy_str = token_iter.next() orelse "0";
-            cur_dwidth_x = std.fmt.parseInt(i16, dx_str, 10) catch return error.MalformedGlyph;
-            cur_dwidth_y = std.fmt.parseInt(i16, dy_str, 10) catch return error.MalformedGlyph;
-        } else if (in_glyph and std.mem.eql(u8, tag, "BBX")) {
-            const w_str = token_iter.next() orelse return error.MalformedGlyph;
-            const h_str = token_iter.next() orelse return error.MalformedGlyph;
-            const x_str = token_iter.next() orelse return error.MalformedGlyph;
-            const y_str = token_iter.next() orelse return error.MalformedGlyph;
-            cur_glyph_bbx = BoundingBox{
-                .width = std.fmt.parseInt(u8, w_str, 10) catch return error.MalformedGlyph,
-                .height = std.fmt.parseInt(u8, h_str, 10) catch return error.MalformedGlyph,
-                .x_offset = std.fmt.parseInt(i8, x_str, 10) catch return error.MalformedGlyph,
-                .y_offset = std.fmt.parseInt(i8, y_str, 10) catch return error.MalformedGlyph,
-            };
-        } else if (in_glyph and std.mem.eql(u8, tag, "BITMAP")) {
-            in_bitmap = true;
-        } else if (std.mem.eql(u8, tag, "ENDFONT")) {
+        if (std.mem.eql(u8, tag, "ENDFONT")) {
             has_endfont = true;
             break;
         }
+        try cur_glyph.handleTag(
+            aa,
+            line,
+            tag,
+            &token_iter,
+            &in_properties,
+            &in_glyph,
+            &in_bitmap,
+            &font_name,
+            &font_bbx,
+            &default_char,
+        );
     }
 
     if (!has_endfont) return error.MissingEndFont;
