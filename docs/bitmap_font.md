@@ -123,11 +123,58 @@ ZamGBA decouples font processing into three explicit, dependency-free stages:
 - **Emission**: Generates either a compact binary payload (`.zbf`) or a `.zig` source file with compile-time array declarations.
 
 ### Stage 2: Target Data Structures
-The engine provides clean, zero-allocation data structures:
-- **`Glyph`**: Metrics metadata (`width`, `height`, `advance_x`, `offset_x`, `offset_y`) and a slice to the 1bpp bitmap payload.
-- **`Font`**:
-  - Direct $O(1)$ table mapping for contiguous ASCII ranges (codepoints 32–126).
-  - Sorted sparse index table `struct { codepoint: u21, data_offset: u32 }` using $O(\log N)$ binary search for wide Unicode/CJK characters.
+The engine provides clean, zero-allocation data structures (`src/engine/gfx2d/font.zig`):
+
+#### 1. Runtime Glyph (`Glyph`)
+```zig
+pub const Glyph = struct {
+    width: u8,
+    height: u8,
+    advance_x: u8,
+    offset_x: i8,
+    offset_y: i8,
+    bitmap: []const u8, // Packed 1bpp bytes (row-aligned)
+};
+```
+
+#### 2. Typesetting Options (`TextOptions`)
+Allows callers to constrain rendering bounds, enable automatic multiline word/char wrapping, and set line spacing:
+```zig
+pub const TextOptions = struct {
+    /// Maximum allowed horizontal width in pixels from starting x. If null, no horizontal bound.
+    max_width: ?i32 = null,
+    /// Maximum allowed vertical height in pixels from starting y. If null, no vertical bound.
+    max_height: ?i32 = null,
+    /// Whether to wrap to next line (at x=start_x) when exceeding max_width.
+    wrap: bool = false,
+    /// Line spacing in pixels added to font line height during wrap.
+    line_spacing: i32 = 2,
+};
+```
+
+#### 3. Execution Diagnostics (`TextResult`)
+Provides exact metrics on where the pen stopped and whether horizontal/vertical overflow occurred:
+```zig
+pub const TextResult = struct {
+    end_x: i32,
+    end_y: i32,
+    rendered_bytes: usize,
+    rendered_chars: usize,
+    overflow_x: bool = false,
+    overflow_y: bool = false,
+
+    pub fn hasOverflow(self: TextResult) bool {
+        return self.overflow_x or self.overflow_y;
+    }
+};
+```
+
+#### 4. Font Layout & Lookup (`Font`)
+Generated font files emitted by `tools/useg font` adhere to a standard compile-time interface:
+- `pub const line_height: u8`: Base line height.
+- Direct $O(1)$ table mapping for contiguous ASCII ranges (codepoints 32–126).
+- Sorted sparse index table using $O(\log N)$ binary search for wide Unicode/CJK characters.
+- Query API: `pub fn getGlyph(codepoint: u21) ?Glyph`.
 
 ### Stage 3: Rendering Pipeline & API Design
 
@@ -143,12 +190,14 @@ The engine provides clean, zero-allocation data structures:
 
 #### 2. Two-Tiered Rendering API (`drawGlyph` vs. `drawText`)
 The engine explicitly separates rasterization into two discrete functions:
-- **`drawGlyph(context, x, y, glyph, color)` (Low-Level Blitter)**:
-  - Focuses solely on rasterizing a single glyph's 1bpp bitmask at exact pixel coordinates $(x + \text{offset\_x}, y + \text{offset\_y})$.
+- **`drawGlyph(context, pos: Point2, glyph: Glyph, color: Color) void` (Low-Level Blitter)**:
+  - Focuses solely on rasterizing a single glyph's 1bpp bitmask at exact pixel coordinates $(pos.x + \text{offset\_x}, pos.y + \text{offset\_y})$.
   - Grants higher-level gameplay systems fine-grained control for dialogue effects: typewriter reveal animations, per-character color highlight switches, floating damage numbers, and sine-wave wobble/shake text effects.
-- **`drawText(context, x, y, text, font, color)` (High-Level Typesetter)**:
+- **`drawText(context, pos: Point2, text: []const u8, comptime Font: type, color: Color, options: TextOptions) TextResult` (High-Level Typesetter)**:
   - Sequentially decodes UTF-8 codepoints using `std.unicode.Utf8View`.
-  - Queries `font.getGlyph(codepoint)` and coordinates horizontal pen advancement (`x += glyph.advance_x`).
+  - Queries `Font.getGlyph(codepoint)` and coordinates horizontal pen advancement (`pos.x += glyph.advance_x`).
+  - Evaluates `options.max_width`, `options.max_height`, and performs automatic newline wrapping when `options.wrap == true`.
+  - Returns `TextResult` reporting final pen position and overflow flags.
   - Delegates actual pixel rasterization to `drawGlyph`.
 
 #### 3. Compile-Time Duck-Typing (`context: anytype`)
@@ -156,12 +205,9 @@ The engine explicitly separates rasterization into two discrete functions:
 - Requires only that `context` exposes `drawPixel(x: i32, y: i32, color: u16) void`.
 - Seamlessly interoperates with `Mode3Context`, `Mode5Context`, or host-side test harnesses (`MockContext`) with zero runtime memory or pointer indirection cost.
 
-#### 4. Coordinate System (`i32` vs. `Fixed24_8`)
-- Bitmap fonts are discrete 1:1 pixel grids rendered without subpixel antialiasing.
-- The font subsystem explicitly uses discrete integer pixel coordinates (`i32`) to:
-  1. Decouple rasterization from the physics/kinematics engine (`Fixed24_8`).
-  2. Eliminate unnecessary fixed-point conversion overhead during tight pixel-blitting inner loops.
-  3. Maintain consistency with existing 2D drawing primitives in `src/engine/gfx2d/`.
+#### 4. Type Consistency (`Point2` & `Color`)
+- Coordinates: Represented via `Point2` (`{ x: i32, y: i32 }`), providing clear semantic coupling and matching existing 2D drawing primitives in `src/engine/gfx2d/`.
+- Colors: Represented via engine `Color` (`r: u8, g: u8, b: u8, a: u8`), which automatically converts to hardware BGR555 format via `.toBgr555()`, avoiding raw integer magic numbers.
 
 ---
 
