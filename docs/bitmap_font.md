@@ -142,6 +142,24 @@ To ensure uniform baseline alignment without incurring runtime CPU overhead on t
    - When $\text{bbx.y\_offset} = -2$ (descender), the bottom extends 2 pixels below the baseline.
    - Shorter glyphs like `'a'` and `'.'` automatically receive larger `screen_offset_y` offsets, pushing them down to rest firmly on the baseline.
 
+#### Differing Semantic Interpretations of offset_y: BDF vs. useg vs. engine/font.zig
+
+A key source of confusion in font pipelines is that different layers attach completely different semantic meanings to the concept of vertical offset. ZamGBA enforces a strict **Producer-Consumer Contract** between the offline compiler (`tools/useg`) and the runtime engine (`src/engine/gfx2d/font.zig`):
+
+| Layer / Context | Variable / Identifier | Coordinate System | Origin $(0, 0)$ | Direction | Semantic Meaning |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Source Asset (BDF)** | `bbx.y_offset` | Cartesian | Typographic Baseline | $+Y$ Upwards | Distance from the baseline to the **bottom** edge of the glyph bounding box ($0$ = rests on baseline; negative = descender below baseline). |
+| **Compiler / Asset Tool (`tools/useg`)** | `screen_offset_y` (in `packGlyph`) | Converter Bridge | Baseline $\to$ Line Box Top | Inverts $+Y$ to Downwards | Bridges the two coordinate systems by computing: `font_ascent - (bbx.y_offset + bbx.height)`. Emits this value into `Glyph1bpp.offset_y`. |
+| **ROM Data (`codegen.zig`)** | `Glyph.offset_y` | Screen Space (Raster) | Current Line Top (`pos.y`) | $+Y$ Downwards | Pre-calculated pixel offset from the line top (`pos.y`) to the glyph bitmap's first row. |
+| **Runtime Engine (`src/engine/gfx2d/font.zig`)** | `glyph.offset_y` (in `drawGlyph`) | Screen Space (Raster) | Current Line Top (`pos.y`) | $+Y$ Downwards | **Pure raster displacement**. The engine has **zero awareness** of baselines, ascents, descenders, or Cartesian geometry. It blindly renders at: `origin_y = pos.y + glyph.offset_y`. |
+
+##### Why This Architectural Separation Matters:
+1. **Zero-Cost GBA Execution**: The 16.78 MHz ARM7TDMI processor has no hardware floating point and limited instruction bandwidth. Shifting all baseline, ascent, and bounding-box arithmetic to compile-time saves several CPU cycles per rendered character on the GBA.
+2. **Decoupled Engine Blitter**: `engine/font.zig` is designed as a universal, lightweight 1bpp raster blitter. It remains completely agnostic to font authoring formats (BDF, TrueType, BMFont, or custom spritesheets). It only cares about placing pixel rectangles on the screen.
+3. **Single Responsibility Principle**:
+   - `tools/useg` is the **Producer**: parses font metadata, interprets typographic metrics, and normalizes all characters into a unified screen-space coordinate frame.
+   - `engine/font.zig` is the **Consumer**: strictly blits pixels and advances the horizontal pen position.
+
 #### The Offline Alignment Equation
 To render glyphs correctly with zero runtime CPU overhead, `tools/useg` converts the vertical offset offline during asset compilation:
 $$\text{screen\_offset\_y} = \text{font\_ascent} - (\text{bbx.y\_offset} + \text{bbx.height})$$
@@ -194,6 +212,8 @@ pub const Glyph = struct {
     height: u8,
     advance_x: u8,
     offset_x: i8,
+    /// Screen vertical offset (+Y downwards) from current line top (`pos.y`) to the first row of glyph pixels.
+    /// Pre-calculated by `tools/useg` so the runtime engine requires zero baseline arithmetic.
     offset_y: i8,
     bitmap: []const u8, // Packed 1bpp bytes (row-aligned)
 };
