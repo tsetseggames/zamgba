@@ -158,6 +158,19 @@ pub fn build(b: *std.Build) void {
     zurag_exe.root_module.addImport("zamgba-engine", engine_module);
     b.installArtifact(zurag_exe);
 
+    // ====================================================================
+    // Host Tool: useg (BDF Font to GBA 1bpp converter)
+    // ====================================================================
+    const useg_exe = b.addExecutable(.{
+        .name = "useg",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/useg/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    b.installArtifact(useg_exe);
+
     // Build step: Automatically convert tsetseg flying broom asset to Zig
     const convert_broom_sprite = b.addRunArtifact(zurag_exe);
     convert_broom_sprite.addArg("sprite");
@@ -295,6 +308,46 @@ pub fn build(b: *std.Build) void {
     level_reload_rom.root_module.addImport("t01_map", t01_map_mod);
     level_reload_rom.root_module.addImport("large_dirt_map", large_dirt_map_mod);
 
+    // Build step: Automatically scan localization CSV to Zig and unique chars
+    const scan_texts = b.addRunArtifact(useg_exe);
+    scan_texts.addArg("text-scan");
+    scan_texts.addArg("--csv");
+    scan_texts.addFileArg(b.path("assets/texts/font_demo.csv"));
+    scan_texts.addArg("--chars-out");
+    const font_demo_chars = scan_texts.addOutputFileArg("chars.txt");
+    scan_texts.addArg("--out");
+    const texts_zig = scan_texts.addOutputFileArg("font_demo.zig");
+
+    const texts_mod = b.createModule(.{
+        .root_source_file = texts_zig,
+    });
+
+    // Build step: Automatically subset BDF font and convert to Zig
+    const convert_font = b.addRunArtifact(useg_exe);
+    convert_font.addArg("font");
+    convert_font.addArg("--bdf");
+    convert_font.addFileArg(b.path("assets/fonts/ark-pixel-12px-proportional-zh_hans.bdf"));
+    convert_font.addArg("--text-file");
+    convert_font.addFileArg(font_demo_chars);
+    convert_font.addArg("--name");
+    convert_font.addArg("ark12");
+    convert_font.addArg("--out");
+    const font_ark12_zig = convert_font.addOutputFileArg("font_ark12.zig");
+
+    const font_ark12_mod = b.createModule(.{
+        .root_source_file = font_ark12_zig,
+    });
+
+    var font_demo_rom = arm.addROM(b, .{
+        .optimize = optimize,
+        .name = "font_demo",
+        .root_source_file = b.path("demo/engine/font_demo.zig"),
+    });
+
+    font_demo_rom.root_module.addImport(LibName, m);
+    font_demo_rom.root_module.addImport("font_demo", texts_mod);
+    font_demo_rom.root_module.addImport("font_ark12", font_ark12_mod);
+
     // Unit tests are compiled and executed in host machine. Some
     // GBA-specific code, e.g., manipulation of registers, will not be
     // covered by unit tests.
@@ -356,6 +409,19 @@ pub fn build(b: *std.Build) void {
     zurag_unit_tests.root_module.addImport("zamgba-engine", engine_module);
     const run_zurag_unit_tests = b.addRunArtifact(zurag_unit_tests);
     test_step.dependOn(&run_zurag_unit_tests.step);
+
+    const useg_unit_tests = b.addTest(.{
+        .name = "useg-test",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/useg/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = true,
+        .use_lld = true,
+    });
+    const run_useg_unit_tests = b.addRunArtifact(useg_unit_tests);
+    test_step.dependOn(&run_useg_unit_tests.step);
 
     // If kcov is available on the host system, generate HTML coverage report into zig-out/tests/
     if (b.findProgram(.{ .names = &.{"kcov"} })) |kcov_path| {
