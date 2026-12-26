@@ -88,6 +88,7 @@ Zamgba includes over 20 standalone instructional and technical demo ROMs. Key hi
 
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
+| **`font_demo`** | Engine | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
 | **`camera_demo`** | Engine | Full-featured 2D camera viewport tracking, smooth lerp, deadzone, screen shake, and frustum culling in a 512×512 scrolling world. |
 | **`parallax_scroll`** | Engine | Multi-layer Mode 0 background parallax scrolling across 4 independent text layers. |
 | **`tilemap_collision`** | Engine | Continuous sub-pixel physics (`Fixed24_8`) colliding and sliding smoothly against background tile layers. |

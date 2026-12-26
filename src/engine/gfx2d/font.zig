@@ -48,7 +48,15 @@ fn getFontLineHeight(comptime Font: type, fallback_height: u8) i32 {
 }
 
 fn lookupGlyph(comptime Font: type, codepoint: u21) ?Glyph {
-    return Font.getGlyph(codepoint);
+    const raw = Font.getGlyph(codepoint) orelse return null;
+    return .{
+        .width = raw.width,
+        .height = raw.height,
+        .advance_x = raw.advance_x,
+        .offset_x = raw.offset_x,
+        .offset_y = raw.offset_y,
+        .bitmap = raw.bitmap,
+    };
 }
 
 const PenState = struct {

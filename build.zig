@@ -316,7 +316,7 @@ pub fn build(b: *std.Build) void {
     scan_texts.addArg("--chars-out");
     const font_demo_chars = scan_texts.addOutputFileArg("chars.txt");
     scan_texts.addArg("--out");
-    const texts_zig = scan_texts.addOutputFileArg("texts.zig");
+    const texts_zig = scan_texts.addOutputFileArg("font_demo.zig");
 
     const texts_mod = b.createModule(.{
         .root_source_file = texts_zig,
@@ -345,7 +345,7 @@ pub fn build(b: *std.Build) void {
     });
 
     font_demo_rom.root_module.addImport(LibName, m);
-    font_demo_rom.root_module.addImport("texts", texts_mod);
+    font_demo_rom.root_module.addImport("font_demo", texts_mod);
     font_demo_rom.root_module.addImport("font_ark12", font_ark12_mod);
 
     // Unit tests are compiled and executed in host machine. Some

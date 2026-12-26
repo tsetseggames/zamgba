@@ -145,7 +145,7 @@ fn writeFontStruct(writer: *std.Io.Writer, glyphs: []const Glyph1bpp, options: C
         \\                return std.math.order(key, mid.codepoint);
         \\            }}
         \\        }};
-        \\        const idx = std.sort.binarySearch(SparseEntry, codepoint, &sparse_index, {{}}, Context.compare) orelse return null;
+        \\        const idx = std.sort.binarySearch(SparseEntry, &sparse_index, codepoint, Context.compare) orelse return null;
         \\        return sparse_index[idx].glyph;
         \\    }}
         \\}};
