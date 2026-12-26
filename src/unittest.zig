@@ -10,6 +10,7 @@ test {
     _ = @import("engine/gfx2d/gfx2d.zig");
     _ = @import("engine/sprite.zig");
     _ = @import("engine/ui_sprite.zig");
+    _ = @import("engine/dialogue.zig");
     _ = @import("engine/engine.zig");
     _ = @import("engine/log.zig");
     _ = @import("engine/physics/math.zig");

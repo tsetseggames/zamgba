@@ -29,6 +29,11 @@ pub const mapSizeFromBgSize = tilemap.mapSizeFromBgSize;
 pub const EMPTY_TILE_INDEX = tilemap.EMPTY_TILE_INDEX;
 pub const Color = gfx2d.Color;
 
+pub const dialogue = @import("dialogue.zig");
+pub const DialogueBox = dialogue.DialogueBox;
+pub const DialogueBoxConfig = dialogue.DialogueBoxConfig;
+pub const DialogueState = dialogue.DialogueState;
+
 pub const camera = @import("camera.zig");
 pub const Camera2D = camera.Camera2D;
 pub const CameraLimits = camera.CameraLimits;
@@ -215,6 +220,7 @@ test {
     _ = camera;
     _ = gfx2d;
     _ = log;
+    _ = dialogue;
 }
 
 test "ENG001: Engine singleton initHardware and drawSprite staging" {
