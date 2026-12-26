@@ -89,6 +89,17 @@ pub const DialogueState = enum {
     finished,
 };
 
+/// Feedback returned from each `update()` tick.
+/// Designed for incremental Mode 0 tile streaming, audio SFX triggers, and event polling.
+pub const DialogueUpdateStatus = struct {
+    /// Newly revealed UTF-8 slice on this exact frame (empty if no new codepoint revealed).
+    new_char: []const u8 = "",
+    /// Whether the current page has just reached its end on this frame.
+    page_completed: bool = false,
+    /// Whether the dialogue sequence was finished or dismissed on this frame.
+    dialogue_finished: bool = false,
+};
+
 pub const DialogueBoxConfig = struct {
     /// Frames to wait between revealing successive UTF-8 codepoints.
     char_delay_frames: u8 = 2,
@@ -104,8 +115,8 @@ pub const DialogueBoxConfig = struct {
 - `init(config: DialogueBoxConfig) DialogueBox`: Creates an instance in `idle` state.
 - `start(self: *DialogueBox, pages: []const []const u8) void`: Starts a multi-page dialogue sequence.
 - `startSingle(self: *DialogueBox, text: []const u8) void`: Convenience helper for a single text page.
-- `update(self: *DialogueBox, input: ?*const InputState) void`: Advances the state machine by one frame, processing button edge triggers.
-- `getRevealedText(self: *const DialogueBox) []const u8`: Returns the UTF-8 slice of the current page revealed so far.
+- `update(self: *DialogueBox, input: ?*const InputState) DialogueUpdateStatus`: Advances the state machine by one frame, processing button edge triggers and returning incremental frame event details (`new_char`, `page_completed`, `dialogue_finished`).
+- `getRevealedText(self: *const DialogueBox) []const u8`: Returns the full UTF-8 slice of the current page revealed so far. **Intended primarily for debugging, test verification, and full redraws**, as opposed to incremental Mode 0 streaming.
 - `dismiss(self: *DialogueBox) void`: Immediately transitions to `finished`.
 - State query helpers:
   - `isOpen() bool`: Returns `true` if state is `typing` or `waiting_prompt`.
