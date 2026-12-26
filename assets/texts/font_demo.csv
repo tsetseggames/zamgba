@@ -1,6 +1,6 @@
 key,en,zh
 msg_title,ZamGBA Font Demo,ZamGBA 字体演示
 msg_welcome,Welcome to GBA!,欢迎来到 GBA 世界！
-msg_desc,ZamGBA provides 1bpp compact bitmap font rendering with zero RAM overhead.,ZamGBA 提供零内存开销的 1bpp 紧凑点阵字体排版系统。
+msg_desc,ZamGBA provides 1bpp compact bitmap font rendering with zero RAM overhead. Fonts created by TakWolf.,ZamGBA 提供零内存开销的 1bpp 紧凑点阵字体排版系统。本 demo 字体来自 TakWolf 的工作。
 msg_prompt,Press A to switch language,按 A 键切换语言
 msg_status,Language: English,语言：简体中文
