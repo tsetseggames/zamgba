@@ -90,8 +90,70 @@ pub const Glyph1bpp = struct {
 | `height` | `bdf_glyph.bbx.height` | `u8` | Effective glyph bounding box height |
 | `advance_x` | `@intCast(bdf_glyph.dwidth_x)` | `u8` | Horizontal pen advance distance (in pixels) |
 | `offset_x` | `bdf_glyph.bbx.x_offset` | `i8` | Horizontal offset relative to pen position |
-| `offset_y` | `bdf_glyph.bbx.y_offset` | `i8` | Vertical baseline offset (positive = above, negative = below) |
+| `offset_y` | `font_ascent - (bbx.y_offset + bbx.height)` | `i8` | Screen vertical offset from line top to glyph box top |
 | `bitmap` | Packed from `bdf_glyph.hex_rows` | `[]const u8` | Row-aligned 1bpp binary bitstream |
+
+### Typographic Baseline & Coordinate System Transformation
+
+#### The Role of the Baseline
+In professional typography, characters of different heights (e.g. uppercase `'A'`, lowercase `'a'`, descenders `'g'`, and punctuation `'.'`) are **never** top-aligned or center-aligned. Instead, they sit on an invisible horizontal reference line called the **Typographic Baseline**.
+- Letters without descenders (e.g. `'A'`, `'a'`, `'x'`, `'.'`) sit directly on the baseline.
+- Letters with descenders (e.g. `'g'`, `'p'`, `'q'`, `'y'`, `'j'`) extend below the baseline.
+- If glyphs are top-aligned to the text line without taking baseline offsets into account, smaller glyphs like `'a'` or `'.'` will float in mid-air, while descenders like `'g'` will be shifted upwards, causing jarring visual height discrepancies.
+
+```
+Line Box Top (Y = 0)  --------------------------------------------
+                       ▲           ▲           ▲           ▲
+                       │           │           │           │
+                       │ (offset=4)│ (offset=7)│ (offset=7)│ (offset=12)
+                       ▼           ▼           ▼           ▼
+                      ┌───┐
+                      │ A │       ┌───┐       ┌───┐
+                      │   │       │ a │       │ g │
+Typographic Baseline ─┴───┴───────┴───┴───────┼───┼───────■ (period)
+(Y = FONT_ASCENT = 13)                        │   │ (y_offset = -2)
+Line Box Bottom (Y = 16) ---------------------└───┘---------------
+```
+
+#### Dual Coordinate Systems: BDF Cartesian vs. GBA Screen
+1. **BDF Specification Coordinate System (Cartesian, $+Y$ Upwards)**:
+   - Origin $(0, 0)$ is placed on the **Typographic Baseline**.
+   - `bbx.y_offset`: The vertical distance from the baseline to the **bottom** edge of the glyph bounding box ($0$ for sitting on the baseline, negative for descenders extending below).
+   - Top of the glyph bounding box relative to baseline: $\text{bbx.y\_offset} + \text{bbx.height}$.
+2. **GBA Screen Coordinate System (Raster, $+Y$ Downwards)**:
+   - Origin $(0, 0)$ is placed at the **top-left corner** of the current text line bounding box (`pos.y`).
+   - The Typographic Baseline sits at $\text{screen\_baseline} = \text{pos.y} + \text{font\_ascent}$.
+
+#### Analysis of the Misalignment Bug & The Fix Principle
+##### 1. Symptoms & Root Cause
+In early implementations, Latin text appeared wildly uneven in size and vertical position. For example, `'A'` ($h=9$), `'a'` ($h=6$), and `'.'` ($h=1$) appeared to float at varying vertical levels, while letters with descenders like `'g'` were shifted upwards.
+- **Root Cause**: BDF trims all glyphs to tight bounding boxes (BBX) containing only valid pixels. Because the naive implementation assigned `offset_y = bdf_glyph.bbx.y_offset`, characters with `bbx.y_offset == 0` (`'A'`, `'a'`, `'.'`) had their bounding box tops aligned directly to the text line top (`pos.y`). This forced shorter characters like `'a'` and `'.'` to float in mid-air near the top of the line box, while `'g'` ($y\_offset = -2$) was pulled up by 2 pixels.
+
+##### 2. The Mathematical Fix
+To ensure uniform baseline alignment without incurring runtime CPU overhead on the GBA:
+1. **Baseline Anchor**: All glyphs must sit on a common baseline located at $\text{pos.y} + \text{font\_ascent}$.
+2. **Offline Coordinate Transformation**:
+   The distance from the text line top (`pos.y`) to the glyph's top-left corner is computed ahead-of-time in `tools/useg`:
+   $$\text{screen\_offset\_y} = \text{font\_ascent} - (\text{bbx.y\_offset} + \text{bbx.height})$$
+3. **Runtime Zero-Cost Rendering**:
+   The runtime renderer simply evaluates `origin_y = pos.y + glyph.offset_y`. When drawn, the bottom of the bounding box automatically lands on:
+   $$\text{origin\_y} + \text{bbx.height} = \text{pos.y} + \text{font\_ascent} - \text{bbx.y\_offset}$$
+   - When $\text{bbx.y\_offset} = 0$, the bottom lands precisely on the baseline.
+   - When $\text{bbx.y\_offset} = -2$ (descender), the bottom extends 2 pixels below the baseline.
+   - Shorter glyphs like `'a'` and `'.'` automatically receive larger `screen_offset_y` offsets, pushing them down to rest firmly on the baseline.
+
+#### The Offline Alignment Equation
+To render glyphs correctly with zero runtime CPU overhead, `tools/useg` converts the vertical offset offline during asset compilation:
+$$\text{screen\_offset\_y} = \text{font\_ascent} - (\text{bbx.y\_offset} + \text{bbx.height})$$
+
+At runtime, the renderer simply computes:
+$$\text{origin\_y} = \text{pos.y} + \text{glyph.offset\_y}$$
+
+When rendered, the bottom of any glyph's bounding box automatically lands at:
+$$\text{origin\_y} + \text{bbx.height} = \text{pos.y} + \text{font\_ascent} - \text{bbx.y\_offset}$$
+- For standard glyphs with $\text{bbx.y\_offset} = 0$, the bottom lands exactly on the baseline ($\text{pos.y} + \text{font\_ascent}$).
+- For descenders with $\text{bbx.y\_offset} = -2$, the bottom extends exactly $2$ pixels below the baseline.
+- For punctuation with $\text{bbx.y\_offset} = 0$ and $\text{bbx.height} = 1$, the dot lands right on the baseline.
 
 #### Why `advance_y` (BDF `dwidth_y`) is Omitted:
 In standard GBA UI, HUDs, and dialogue boxes, typography is exclusively horizontal. In all horizontal dot-matrix fonts, `dwidth_y` is identically `0`. Furthermore:
@@ -200,12 +262,23 @@ The engine explicitly separates rasterization into two discrete functions:
   - Returns `TextResult` reporting final pen position and overflow flags.
   - Delegates actual pixel rasterization to `drawGlyph`.
 
-#### 3. Compile-Time Duck-Typing (`context: anytype`)
+#### 3. Source File Layout & Rendering Responsibilities
+The following table summarizes the key rendering and compilation modules across the pipeline:
+
+| Module / File Path | Architectural Tier | Core Responsibility & Key Logic |
+| :--- | :--- | :--- |
+| `tools/useg/bdf.zig` | Tooling (Asset Parsing) | Parses BDF properties (`FONT_ASCENT`), bounding box metrics (`BBX width height x_off y_off`), character advances (`DWIDTH`), and hex bitmap rows. Fallbacks to `height + y_offset` when `FONT_ASCENT` is absent. |
+| `tools/useg/pack.zig` | Tooling (Bit-Packing) | Packs glyph bitmasks into row-aligned 1bpp byte buffers (`packGlyph`). Computes the offline coordinate transformation: `offset_y = font_ascent - (bbx.y_offset + bbx.height)` so that the GBA runtime performs zero arithmetic on baselines. |
+| `tools/useg/codegen.zig` | Tooling (Code Generator) | Emits static Zig source code containing constant ROM arrays of `Glyph` structs, $O(1)$ ASCII direct lookup tables (ASCII 32–126), and sorted binary search tables for CJK / non-ASCII codepoints. |
+| `src/engine/gfx2d/font.zig` | Engine (`gfx2d`) | High-level typesetter and low-level blitter:<br>• `drawGlyph`: Bitwise unpacks 1bpp rows `(byte & (0x80 >> bit))` and writes to target context at `(pos.x + offset_x, pos.y + offset_y)`.<br>• `drawText`: Decodes UTF-8 codepoints, tracks pen advance `pos.x += glyph.advance_x`, handles multiline wrapping, line spacing, and boundary clipping. |
+| `src/hal/context.zig` | HAL (Display Contexts) | Implements hardware VRAM contexts (`Mode3Context`, `Mode5Context`) exposing `drawPixel(x, y, color)`. Performs bounds checks against `Screen.WIDTH_PIXELS` (240) and `HEIGHT_PIXELS` (160) and writes 15-bit BGR555 colors to VRAM. |
+
+#### 4. Compile-Time Duck-Typing (`context: anytype`)
 - To ensure zero-overhead abstraction on the 16.78 MHz ARM7TDMI CPU, drawing contexts are accepted via compile-time duck-typing (`anytype`) rather than dynamic virtual table dispatch (`vtable`).
 - Requires only that `context` exposes `drawPixel(x: i32, y: i32, color: u16) void`.
 - Seamlessly interoperates with `Mode3Context`, `Mode5Context`, or host-side test harnesses (`MockContext`) with zero runtime memory or pointer indirection cost.
 
-#### 4. Type Consistency (`Point2` & `Color`)
+#### 5. Type Consistency (`Point2` & `Color`)
 - Coordinates: Represented via `Point2` (`{ x: i32, y: i32 }`), providing clear semantic coupling and matching existing 2D drawing primitives in `src/engine/gfx2d/`.
 - Colors: Represented via engine `Color` (`r: u8, g: u8, b: u8, a: u8`), which automatically converts to hardware BGR555 format via `.toBgr555()`, avoiding raw integer magic numbers.
 
