@@ -77,13 +77,15 @@ pub fn packGlyph(allocator: std.mem.Allocator, bdf_glyph: bdf.BdfGlyph) (PackErr
         }
     }
 
+    const screen_offset_y = bdf_glyph.font_ascent - (@as(i16, bdf_glyph.bbx.y_offset) + @as(i16, bdf_glyph.bbx.height));
+
     return Glyph1bpp{
         .codepoint = bdf_glyph.codepoint,
         .width = bdf_glyph.bbx.width,
         .height = bdf_glyph.bbx.height,
         .advance_x = @intCast(bdf_glyph.dwidth_x),
         .offset_x = bdf_glyph.bbx.x_offset,
-        .offset_y = bdf_glyph.bbx.y_offset,
+        .offset_y = @intCast(screen_offset_y),
         .bitmap = buf,
     };
 }

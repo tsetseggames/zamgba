@@ -138,6 +138,7 @@ const GlyphBuilder = struct {
         in_bitmap: *bool,
         font_name: *?[]const u8,
         font_bbx: *?BoundingBox,
+        font_ascent: *?i16,
         default_char: *?u21,
     ) !void {
         if (std.mem.eql(u8, tag, "FONT")) {
@@ -148,6 +149,8 @@ const GlyphBuilder = struct {
             in_properties.* = true;
         } else if (std.mem.eql(u8, tag, "ENDPROPERTIES")) {
             in_properties.* = false;
+        } else if (in_properties.* and std.mem.eql(u8, tag, "FONT_ASCENT")) {
+            font_ascent.* = std.fmt.parseInt(i16, token_iter.next() orelse "", 10) catch null;
         } else if (in_properties.* and std.mem.eql(u8, tag, "DEFAULT_CHAR")) {
             default_char.* = parseDefaultChar(token_iter);
         } else if (std.mem.eql(u8, tag, "STARTCHAR")) {
@@ -175,6 +178,7 @@ pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
 
     var font_name: ?[]const u8 = null;
     var font_bbx: ?BoundingBox = null;
+    var font_ascent: ?i16 = null;
     var default_char: ?u21 = null;
     var glyphs: std.ArrayList(BdfGlyph) = .empty;
     var has_endfont = false;
@@ -215,17 +219,23 @@ pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
             &in_bitmap,
             &font_name,
             &font_bbx,
+            &font_ascent,
             &default_char,
         );
     }
 
     if (!has_endfont) return error.MissingEndFont;
     const bbx = font_bbx orelse return error.MissingBoundingBox;
+    const ascent = font_ascent orelse (@as(i16, bbx.height) + @as(i16, bbx.y_offset));
+
+    for (glyphs.items) |*g| {
+        g.font_ascent = ascent;
+    }
 
     return BdfFont{
         .name = font_name orelse "unnamed",
         .bbx = bbx,
-        .ascent = 0, // Stub for TDD Red
+        .ascent = ascent,
         .default_char = default_char,
         .glyphs = try glyphs.toOwnedSlice(aa),
         .arena = arena,
