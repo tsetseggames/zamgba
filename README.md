@@ -362,7 +362,8 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
   - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
   - [x] Bitmap Font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
-  - [ ] Dialogue text box engine (typewriter effect, pagination, flashing prompt, dismissal callback)
+  - [x] Pure dialogue state machine (`DialogueBox`: typewriter reveal cadence, fast-forward, pagination, non-blocking input edge polling)
+  - [ ] Mode 0 background text layer (`TextLayer`: 1bpp-to-4bpp CharBlock tile expansion, `.bg_id` and `.priority` binding)
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
   - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)

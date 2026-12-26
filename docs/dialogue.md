@@ -183,3 +183,21 @@ The following items are identified for resolution during implementation and post
   - Dynamic page breaking requires font metrics evaluation across the entire text string at runtime.
   - Pre-sliced string pages (`[]const []const u8`) require zero runtime memory allocation and zero CPU overhead on GBA.
   - *Current Direction*: `DialogueBox` accepts pre-sliced pages (`[]const []const u8`). Host tools (`useg`) or convenience authoring formatters can automate page splitting offline.
+
+---
+
+## 5. Implementation Roadmap & Status
+
+- [x] **`DialogueBox` Pure Model (`src/engine/dialogue.zig`)**:
+  - [x] State transitions (`idle`, `typing`, `waiting_prompt`, `finished`).
+  - [x] Non-blocking input polling with edge detection (`confirm_key`, `dismiss_key`).
+  - [x] Typewriter cadence (`char_delay_frames`) and fast-forwarding.
+  - [x] Multi-page pagination (`start()`) and single-page convenience (`startSingle()`).
+  - [x] Incremental frame streaming via `DialogueUpdateStatus` (`new_char`, `page_completed`, `dialogue_finished`).
+  - [x] Full unit test coverage (`test/unittest.zig` / `[DLG001]`–`[DLG007]`).
+- [ ] **Mode 0 `TextLayer` (`src/engine/text_layer.zig`)**:
+  - [ ] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
+  - [ ] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
+  - [ ] Tile upload via VBlank DMA or direct buffer write.
+- [ ] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
+  - [ ] Mode 0 scene showcasing `DialogueBox` driving `TextLayer` alongside sprites and tilemaps.
