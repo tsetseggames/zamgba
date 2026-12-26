@@ -251,3 +251,67 @@ test "[PCK006: reject invalid hex length or non-hex characters]" {
     };
     try std.testing.expectError(error.InvalidHexCharacter, packGlyph(std.testing.allocator, bdf_bad));
 }
+
+test "[PCK007: calculate adaptive screen_offset_y from font ascent and glyph bounding box]" {
+    const font_ascent: i16 = 13;
+
+    // 'A': h=9, y_offset=0 -> screen_offset_y = 13 - (0 + 9) = 4
+    const hex_a_upper = [_][]const u8{ "00", "00", "00", "00", "00", "00", "00", "00", "00" };
+    const glyph_a_upper = bdf.BdfGlyph{
+        .name = "A",
+        .codepoint = 'A',
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 9, .x_offset = 0, .y_offset = 0 },
+        .font_ascent = font_ascent,
+        .hex_rows = &hex_a_upper,
+    };
+    var packed_a_upper = try packGlyph(std.testing.allocator, glyph_a_upper);
+    defer packed_a_upper.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(i8, 4), packed_a_upper.offset_y);
+
+    // 'a': h=6, y_offset=0 -> screen_offset_y = 13 - (0 + 6) = 7
+    const hex_a_lower = [_][]const u8{ "00", "00", "00", "00", "00", "00" };
+    const glyph_a_lower = bdf.BdfGlyph{
+        .name = "a",
+        .codepoint = 'a',
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 6, .x_offset = 0, .y_offset = 0 },
+        .font_ascent = font_ascent,
+        .hex_rows = &hex_a_lower,
+    };
+    var packed_a_lower = try packGlyph(std.testing.allocator, glyph_a_lower);
+    defer packed_a_lower.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(i8, 7), packed_a_lower.offset_y);
+
+    // 'g': h=8, y_offset=-2 -> screen_offset_y = 13 - (-2 + 8) = 7
+    const hex_g_lower = [_][]const u8{ "00", "00", "00", "00", "00", "00", "00", "00" };
+    const glyph_g_lower = bdf.BdfGlyph{
+        .name = "g",
+        .codepoint = 'g',
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 8, .x_offset = 0, .y_offset = -2 },
+        .font_ascent = font_ascent,
+        .hex_rows = &hex_g_lower,
+    };
+    var packed_g_lower = try packGlyph(std.testing.allocator, glyph_g_lower);
+    defer packed_g_lower.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(i8, 7), packed_g_lower.offset_y);
+
+    // '.': h=1, y_offset=0 -> screen_offset_y = 13 - (0 + 1) = 12
+    const hex_period = [_][]const u8{"00"};
+    const glyph_period = bdf.BdfGlyph{
+        .name = "period",
+        .codepoint = '.',
+        .dwidth_x = 8,
+        .dwidth_y = 0,
+        .bbx = .{ .width = 8, .height = 1, .x_offset = 0, .y_offset = 0 },
+        .font_ascent = font_ascent,
+        .hex_rows = &hex_period,
+    };
+    var packed_period = try packGlyph(std.testing.allocator, glyph_period);
+    defer packed_period.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(i8, 12), packed_period.offset_y);
+}

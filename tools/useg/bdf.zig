@@ -13,12 +13,14 @@ pub const BdfGlyph = struct {
     dwidth_x: i16,
     dwidth_y: i16,
     bbx: BoundingBox,
+    font_ascent: i16 = 0,
     hex_rows: []const []const u8,
 };
 
 pub const BdfFont = struct {
     name: []const u8,
     bbx: BoundingBox,
+    ascent: i16,
     default_char: ?u21,
     glyphs: []const BdfGlyph,
     arena: std.heap.ArenaAllocator,
@@ -223,6 +225,7 @@ pub fn parse(allocator: std.mem.Allocator, content: []const u8) !BdfFont {
     return BdfFont{
         .name = font_name orelse "unnamed",
         .bbx = bbx,
+        .ascent = 0, // Stub for TDD Red
         .default_char = default_char,
         .glyphs = try glyphs.toOwnedSlice(aa),
         .arena = arena,
@@ -404,4 +407,74 @@ test "[BDF005: correctly handle negative offsets in font and glyph bounding box]
     try std.testing.expectEqual(@as(i8, -3), font.bbx.y_offset);
     try std.testing.expectEqual(@as(i8, -1), font.glyphs[0].bbx.x_offset);
     try std.testing.expectEqual(@as(i8, -3), font.glyphs[0].bbx.y_offset);
+}
+
+test "[BDF006: parse FONT_ASCENT property and fallback to bbx height plus y_offset]" {
+    const bdf_with_ascent =
+        \\STARTFONT 2.1
+        \\FONT FontWithAscent
+        \\FONTBOUNDINGBOX 12 16 0 -3
+        \\STARTPROPERTIES 1
+        \\FONT_ASCENT 13
+        \\ENDPROPERTIES
+        \\CHARS 1
+        \\STARTCHAR A
+        \\ENCODING 65
+        \\DWIDTH 12 0
+        \\BBX 12 16 0 -3
+        \\BITMAP
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\ENDCHAR
+        \\ENDFONT
+    ;
+
+    var font1 = try parse(std.testing.allocator, bdf_with_ascent);
+    defer font1.deinit();
+    try std.testing.expectEqual(@as(i16, 13), font1.ascent);
+
+    const bdf_without_ascent =
+        \\STARTFONT 2.1
+        \\FONT FontFallbackAscent
+        \\FONTBOUNDINGBOX 10 12 0 -2
+        \\CHARS 1
+        \\STARTCHAR A
+        \\ENCODING 65
+        \\DWIDTH 10 0
+        \\BBX 10 12 0 -2
+        \\BITMAP
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\0000
+        \\ENDCHAR
+        \\ENDFONT
+    ;
+
+    var font2 = try parse(std.testing.allocator, bdf_without_ascent);
+    defer font2.deinit();
+    // Fallback: 12 + (-2) = 10
+    try std.testing.expectEqual(@as(i16, 10), font2.ascent);
 }
