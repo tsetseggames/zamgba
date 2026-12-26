@@ -358,34 +358,37 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Zero-magic `TileMapLayer.init` API abstracting hardware memory layout and preventing allocation conflicts
   - [x] Display forced blanking (`DCNT_FB`) and safe VRAM wiping preventing screen tearing during level transitions
   - [x] Interactive multi-level transition demo ROM (`level_reload.gba`) demonstrating clean VRAM teardown and reloading
-- **Version 0.4.0**: *UI/HUD, Typography, Scene Transitions, & AI Agent Tooling*
+- **Version 0.4.0**: *UI/HUD, Typography, & Dialogue System*
   - [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
   - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
   - [x] Bitmap Font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
-  - [ ] Dialogue text box engine (typewriter effect, pagination, flashing prompt)
-  - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
+  - [ ] Dialogue text box engine (typewriter effect, pagination, flashing prompt, dismissal callback)
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
   - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
+  - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), Font Rendering & Localization (`font_demo`)
+  - [ ] Interactive Demo: Dialogue Text Box showcase (`dialogue_demo`)
+  - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
+- **Version 0.5.0**: *Developer Tooling & AI Agent Workflow*
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
-  - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), Font Rendering & Localization (`font_demo`)
-  - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), Flagship Prologue Showcase (`tsetseg_quest`)
-  - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
-- **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
+  - [ ] Asset specification auditing and DMA timing verification
+- **Version 0.6.0**: *Multi-Scene Architecture & Cartridge Save*
   - [ ] Unified Engine Lifecycle & Automated Frame Pipeline (`engine.run` stage management with manual escape hatches)
+  - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
   - [ ] Fixed-capacity entity pool (`ActorPool`) with active/inactive states and spatial queries
   - [ ] Hierarchical animation state machine (Idle, Walk, Jump, Attack state transitions)
   - [ ] Cartridge save data persistence (SRAM, Flash 64K/128K, EEPROM auto-detection, wear leveling, CRC32 verification)
-- **Version 0.6.0**: *Chiptune Audio (PSG) & Dynamic Terrain Physics*
+  - [ ] Interactive Demo: Mode 4 page flipping (`mode4_pageflip`)
+- **Version 0.7.0**: *Chiptune Audio (PSG) & Dynamic Terrain Physics*
   - [ ] PSG 4-channel hardware sound synthesizer (Tone, Sweep, Noise) & `duu` chiptune asset compiler
   - [ ] Dynamic runtime tilemap mutation (destructible blocks, opening doors, animated tiles)
   - [ ] Advanced platformer kinematics (slopes, one-way pass-through platforms, trigger zones)
-- **Version 0.7.0**: *Direct Audio (PCM) & Hardware Windowing*
+- **Version 0.8.0**: *Direct Audio (PCM) & Hardware Windowing*
   - [ ] Direct Sound dual-channel 8-bit PCM audio DMA streaming & priority sound effect mixer
   - [ ] Hardware screen windowing (`WIN0`, `WIN1`, `WINOBJ`) for circular spotlight, torch, and iris wipe effects
   - [ ] Alpha color blending and translucency effects
-- **Version 0.8.0**: *Affine Transformations & Scaling*
+- **Version 0.9.0**: *Affine Transformations & Scaling*
   - [ ] Fixed-point Sin/Cos trigonometric lookup table (LUT)
   - [ ] 32-slot OAM affine transformation matrix allocator
   - [ ] Dynamic sprite rotation, scaling, and expanded bounding box calculation
@@ -393,7 +396,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
 - **Version 1.0.0**: *Commercial-Grade Action-RPG Showcase*
   - [ ] Complete *Tsetseg's Quest* ARPG game featuring multi-room dungeons, boss battles, audio, and save state
 - **Version 2.0.0**: *Pseudo-3D Raster Engine*
-  - [ ] Mode 7 perspective plane projection & Raycasting engine
+  - [ ] Mode 7 perspective ground plane projection & Raycasting engine
 - **Post-1.0.0**:
   - [ ] Dynamic multi-channel software audio mixer & real-time tracker module playback (`.xm`)
 
