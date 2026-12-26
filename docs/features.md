@@ -79,15 +79,15 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Bundled open-source fonts: Ark Pixel Font (CJK 10px/12px) and Retro Pixel Font (Latin 8px), both licensed under OFL-1.1.
 - **Rendering Modes**:
   - [x] **Bitmap Modes (Mode 3 / Mode 5)**: Direct 1bpp ROM mask streaming using bitwise shifts with zero auxiliary RAM allocations.
-  - **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
+  - [ ] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
 - [x] **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
   - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
   - Deterministic Unicode Scanner (`useg text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
   - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
-  - Typewriter text stream effect with configurable character reveal cadence.
-  - Text formatting controls: line breaks, automatic word wrapping, pagination, and color bank switching.
-  - Flashing "Press A / START" indicator and dialogue dismissal callback.
+  - [ ] Typewriter text stream effect with configurable character reveal cadence.
+  - [ ] Text formatting controls: line breaks, automatic word wrapping, pagination, and color bank switching.
+  - [ ] Flashing "Press A / START" indicator and dialogue dismissal callback.
 - **Demo**: `demo/engine/font_demo.zig`.
 
 ### 3.4 Tear-Free Scene Transitions & Hardware Fading
@@ -130,11 +130,11 @@ The goal of v0.4.0 is to give developers all necessary tools to produce a comple
   - Direct execution via `zig build mergen -- ...` and bootstrapping via `zig build setup-agent`.
 
 ### 3.8 Target Demo ROMs & Prototype Deprecation
-- `demo/hal/mode4_pageflip.zig`: 256-color Mode 4 title screen with hardware page flipping.
+- [ ] `demo/hal/mode4_pageflip.zig`: 256-color Mode 4 title screen with hardware page flipping.
 - [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
 - [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - [x] `demo/engine/font_demo.zig`: Bilingual typography (Ark Pixel 12px), automatic line wrapping, and dynamic localization switching.
-- `demo/game/tsetseg_quest.zig`: Flagship playable prologue mini-game uniting title screen, hardware fade, dialogue box, HUD, camera, kinematics, and collision.
+- [ ] `demo/game/tsetseg_quest.zig`: Flagship playable prologue mini-game uniting title screen, hardware fade, dialogue box, HUD, camera, kinematics, and collision.
 - [x] Formally retired deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 
 ---

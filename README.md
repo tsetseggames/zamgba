@@ -89,6 +89,8 @@ Zamgba includes over 20 standalone instructional and technical demo ROMs. Key hi
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
 | **`font_demo`** | Engine | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
+| **`hud_sprite`** | Engine | Screen-space animated Sprite UI (health hearts) rendered via `engine.drawUi` bypassing world camera translation. |
+| **`hud_tilemap`** | Engine | Static status bar on BG0 overlaying scrolling game world, demonstrating GBA layer priority composition (`priority: u2`). |
 | **`camera_demo`** | Engine | Full-featured 2D camera viewport tracking, smooth lerp, deadzone, screen shake, and frustum culling in a 512×512 scrolling world. |
 | **`parallax_scroll`** | Engine | Multi-layer Mode 0 background parallax scrolling across 4 independent text layers. |
 | **`tilemap_collision`** | Engine | Continuous sub-pixel physics (`Fixed24_8`) colliding and sliding smoothly against background tile layers. |
@@ -359,14 +361,15 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
 - **Version 0.4.0**: *UI/HUD, Typography, Scene Transitions, & AI Agent Tooling*
   - [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
   - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
-  - [ ] Bitmap Font typography & dialogue text box pipeline (8x8 tile fonts, typewriter effect, text pagination)
+  - [x] Bitmap Font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
+  - [ ] Dialogue text box engine (typewriter effect, pagination, flashing prompt)
   - [ ] Tear-free scene lifecycle reset (`engine.resetScene()`) & hardware brightness fading (`REG_BLDCNT`, `REG_BLDY`)
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
   - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)
   - [ ] Standardized AI Agent Skill (`skills/zamgba/SKILL.md`) & `zig build setup-agent` bootstrapping
-  - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`)
+  - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), Font Rendering & Localization (`font_demo`)
   - [ ] Interactive Demos: Mode 4 page flipping (`mode4_pageflip`), Flagship Prologue Showcase (`tsetseg_quest`)
   - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Actor Management, Animation Controller, & Cartridge Save*
