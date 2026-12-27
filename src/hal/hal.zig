@@ -35,6 +35,7 @@ pub const waitForVBlank = display.waitForVBlank;
 
 pub const oam = @import("oam.zig");
 pub const context = @import("context.zig");
+pub const font = @import("font.zig");
 
 // ==================================================================
 // Below are boot code
@@ -212,4 +213,5 @@ test {
     _ = @import("display.zig");
     _ = @import("oam.zig");
     _ = @import("mgba/log.zig");
+    _ = @import("font.zig");
 }
