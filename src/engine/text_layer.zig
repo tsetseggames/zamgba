@@ -145,7 +145,7 @@ pub const TextLayer = struct {
                 @memset(buf[start_word .. start_word + total_words], 0);
             }
         } else if (hal.specs.is_gba_target) {
-            const ptr = hal.display.getCharblockPtr(self.options.charblock);
+            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.options.charblock)));
             for (0..total_words) |i| {
                 ptr[start_word + i] = 0;
             }
@@ -171,7 +171,8 @@ pub const TextLayer = struct {
         if (self.char_buffer) |buf| {
             if (word_idx < buf.len) buf[word_idx] |= pixel_mask;
         } else if (hal.specs.is_gba_target) {
-            hal.display.getCharblockPtr(self.options.charblock)[word_idx] |= pixel_mask;
+            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.options.charblock)));
+            ptr[word_idx] |= pixel_mask;
         }
     }
 
@@ -200,9 +201,15 @@ pub const TextLayer = struct {
     fn consumeStatus(self: *TextLayer, status: DialogueUpdateStatus, comptime Font: type) void {
         if (status.new_char.len == 0) return;
         const max_w: u16 = @as(u16, self.window.tile_w) * 8;
+        const default_line_h: u16 = if (@hasDecl(Font, "line_height")) Font.line_height else 8;
         const view = std.unicode.Utf8View.init(status.new_char) catch return;
         var iter = view.iterator();
         while (iter.nextCodepoint()) |codepoint| {
+            if (codepoint == '\n') {
+                self.pen_x = 0;
+                self.pen_y += default_line_h + self.line_spacing;
+                continue;
+            }
             const glyph_raw = Font.getGlyph(codepoint) orelse continue;
             const glyph: Glyph = .{
                 .width = glyph_raw.width,
@@ -524,4 +531,43 @@ test "[TXT011: full dialogue game loop lifecycle stepping multiple pages to comp
     try std.testing.expect(box.isFinished());
     try std.testing.expect(box.isJustFinished());
     try std.testing.expect(total_frames > 0);
+}
+
+test "[TXT012: explicit newline character resets pen_x and advances pen_y]" {
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+    var layer = TextLayer.init(.{
+        .base_tile = 0,
+        .line_spacing = 3,
+        .mock_char_buffer = &mock_char,
+        .window = .{
+            .tile_x = 0,
+            .tile_y = 0,
+            .tile_w = 10,
+            .tile_h = 4,
+        },
+    });
+
+    const dot_bitmap = [_]u8{ 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    const MockFont = struct {
+        pub const line_height: u8 = 8;
+        pub fn getGlyph(codepoint: u21) ?Glyph {
+            if (codepoint == 'A') return .{
+                .width = 8,
+                .height = 8,
+                .advance_x = 8,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &dot_bitmap,
+            };
+            return null;
+        }
+    };
+
+    layer.consumeStatus(.{ .new_char = "A\nA" }, MockFont);
+
+    // First 'A' advances pen_x to 8, pen_y to 0.
+    // '\n' resets pen_x to 0, advances pen_y to 8 + 3 = 11.
+    // Second 'A' advances pen_x to 8, pen_y remains 11.
+    try std.testing.expectEqual(@as(u16, 8), layer.pen_x);
+    try std.testing.expectEqual(@as(u16, 11), layer.pen_y);
 }

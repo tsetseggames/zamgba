@@ -191,11 +191,10 @@ The following items are identified for resolution during implementation and post
   - *Current Direction*: For v0.4.0, a simple direct CharBlock slot mapping or fixed text buffer is preferred for deterministic cycle counts and simplicity.
 
 ### 2. Relocation of Bitmap Mode 3 / Mode 5 Font APIs
-- **Question**: `gfx2d/font.zig` currently contains `drawText` and `drawGlyph` taking an arbitrary `context` with `drawPixel`. Should this be kept in `engine` or moved to `hal`?
-- **Analysis**:
-  - `engine` runs strictly in Mode 0 (`engine.initHardware()` sets Mode 0).
-  - Mode 3/5 true-color bitmap drawing functions are hardware-level facilities.
-  - *Proposed Direction*: Move `context`-based bitmap text rasterization into `hal.display` / `hal.font`, leaving `engine` clean and centered around Mode 0 `TextLayer`.
+- **Decision**: Bitmap font APIs (`drawGlyph`, `drawText`) remain in `src/engine/gfx2d/font.zig` alongside `gfx2d/line.zig` as generic context-based 2D rasterization algorithms.
+- **Rationale**:
+  - `zamgba.hal` focuses on hardware register abstractions and bare-metal interfaces, where high-level geometry constructs like `Point2` and font layout models do not belong.
+  - Context-based drawing APIs in `gfx2d/font.zig` are explicitly documented as operating on arbitrary software drawing contexts (such as Mode 3/5 bitmap buffers), while Mode 0 tiled rendering is cleanly provided by `TextLayer`.
 
 ### 3. Word Wrap & Character Wrap Rules
 - **Question**: How should automatic text wrapping behave for mixed Western (Latin) and CJK text?
@@ -226,7 +225,7 @@ The following items are identified for resolution during implementation and post
   - [x] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
   - [x] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
   - [x] Tile upload via VBlank DMA or direct buffer write.
-- [ ] **HAL Font API Relocation**:
-  - [ ] Relocate Mode 3 / Mode 5 `context`-based bitmap font drawing APIs (`drawGlyph`, `drawText`) from `engine/gfx2d/font.zig` to `zamgba.hal` (`src/hal/font.zig`), keeping `engine` strictly Mode 0.
-- [ ] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
-  - [ ] Mode 0 scene showcasing `DialogueBox` driving `TextLayer` alongside sprites and tilemaps.
+- [x] **Font API Placement Decision**:
+  - [x] Retained context-based bitmap font APIs (`drawGlyph`, `drawText`) in `engine/gfx2d/font.zig` alongside line rasterization algorithms (`gfx2d/line.zig`), while Mode 0 `TextLayer` provides the dedicated tile-based typography engine.
+- [x] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
+  - [x] Mode 0 scene showcasing `DialogueBox` driving `TextLayer` with typewriter reveal, pagination, and fast-forwarding alongside sprites and tilemaps.

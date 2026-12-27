@@ -79,7 +79,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
   - Bundled open-source fonts: Ark Pixel Font (CJK 10px/12px) and Retro Pixel Font (Latin 8px), both licensed under OFL-1.1.
 - **Rendering Modes**:
   - [x] **Bitmap Modes (Mode 3 / Mode 5)**: Direct 1bpp ROM mask streaming using bitwise shifts with zero auxiliary RAM allocations.
-  - [ ] **Mode 0 Exclusivity Refactor**: Relocate Mode 3 / Mode 5 `context`-based bitmap font APIs (`drawText`, `drawGlyph`) from `engine/gfx2d/font.zig` to `zamgba.hal` (`src/hal/font.zig`), ensuring `engine` exclusively targets Mode 0 hardware.
+  - [x] **Context-Based vs. Mode 0 Distinction**: Kept generic context-based drawing routines (`drawText`, `drawGlyph`, `drawLine`) in `engine.gfx2d`, while designating `TextLayer` as the primary Mode 0 typography engine.
   - [x] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
 - [x] **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
   - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
@@ -89,7 +89,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
   - [x] Pure model architecture (`DialogueBox`): Zero drawing logic, pure state machine managing typewriter reveal cadence, fast-forwarding, pagination, incremental `DialogueUpdateStatus` stream, and multi-key input polling (`isJustFinished`).
   - [x] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with hardware `.bg_id` and `.priority` controls.
   - [x] Text formatting controls: line breaks, automatic word wrapping, pagination, and multi-page sequences.
-  - [ ] Flashing prompt indicators and clean non-blocking edge polling without function pointers/callbacks.
+  - [x] Flashing prompt indicators and clean non-blocking edge polling without function pointers/callbacks.
 - **Demos**: `demo/engine/font_demo.zig`, `demo/engine/dialogue_demo.zig`.
 
 ### 3.4 Gamepad Input Edge Detection
@@ -112,7 +112,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
 - [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
 - [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - [x] `demo/engine/font_demo.zig`: Bilingual typography (Ark Pixel 12px), automatic line wrapping, and dynamic localization switching.
-- [ ] `demo/engine/dialogue_demo.zig`: Interactive dialogue box with typewriter streaming, pagination, and A-button confirmation.
+- [x] `demo/engine/dialogue_demo.zig`: Interactive dialogue box with typewriter streaming, pagination, and A-button confirmation.
 - [x] Formally retired deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 
 ---

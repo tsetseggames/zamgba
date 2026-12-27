@@ -64,7 +64,7 @@ const Game = struct {
         self.clearScreen(bg_color.toBgr555());
 
         // 1. Header Title
-        _ = hal.font.drawText(
+        _ = gfx2d.drawText(
             &self.ctx,
             Point2.init(10, 8),
             texts.get(.msg_title, self.current_lang),
@@ -78,7 +78,7 @@ const Game = struct {
         gfx2d.drawLine(Point2.init(10, 23), Point2.init(230, 23), sep_color, &self.ctx);
 
         // 2. Subtitle / Welcome message
-        _ = hal.font.drawText(
+        _ = gfx2d.drawText(
             &self.ctx,
             Point2.init(10, 28),
             texts.get(.msg_welcome, self.current_lang),
@@ -88,7 +88,7 @@ const Game = struct {
         );
 
         // 3. Multiline description with automatic text wrapping
-        _ = hal.font.drawText(
+        _ = gfx2d.drawText(
             &self.ctx,
             Point2.init(10, 46),
             texts.get(.msg_desc, self.current_lang),
@@ -105,7 +105,7 @@ const Game = struct {
         gfx2d.drawLine(Point2.init(10, 114), Point2.init(230, 114), sep_color, &self.ctx);
 
         // 4. Status Indicator
-        _ = hal.font.drawText(
+        _ = gfx2d.drawText(
             &self.ctx,
             Point2.init(10, 120),
             texts.get(.msg_status, self.current_lang),
@@ -115,7 +115,7 @@ const Game = struct {
         );
 
         // 5. Interactive Button Prompt
-        _ = hal.font.drawText(
+        _ = gfx2d.drawText(
             &self.ctx,
             Point2.init(10, 138),
             texts.get(.msg_prompt, self.current_lang),

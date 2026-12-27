@@ -89,6 +89,7 @@ Zamgba includes over 20 standalone instructional and technical demo ROMs. Key hi
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
 | **`font_demo`** | Engine | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
+| **`dialogue_demo`** | Engine | Mode 0 typewriter dialogue box, multi-page pagination, and fast-forwarding via DialogueBox + TextLayer. |
 | **`hud_sprite`** | Engine | Screen-space animated Sprite UI (health hearts) rendered via `engine.drawUi` bypassing world camera translation. |
 | **`hud_tilemap`** | Engine | Static status bar on BG0 overlaying scrolling game world, demonstrating GBA layer priority composition (`priority: u2`). |
 | **`camera_demo`** | Engine | Full-featured 2D camera viewport tracking, smooth lerp, deadzone, screen shake, and frustum culling in a 512×512 scrolling world. |
@@ -364,12 +365,12 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] Bitmap Font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
   - [x] Pure dialogue state machine (`DialogueBox`: typewriter reveal cadence, fast-forward, pagination, non-blocking input edge polling)
   - [x] Mode 0 background text layer (`TextLayer`: 1bpp-to-4bpp CharBlock tile expansion, `.bg_id` and `.priority` binding)
-  - [ ] Mode 0 exclusivity refactor: relocate Mode 3/5 bitmap font APIs to `hal` (`zamgba.hal.font`)
+  - [x] Mode 0 vs. Bitmap font API demarcation: generic context-based font rasterization retained in `gfx2d/font.zig` for Mode 3/5, while Mode 0 typography uses `TextLayer`
   - [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
   - [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
   - [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
   - [x] Interactive Demos: TileMap HUD (`hud_tilemap`), Sprite HUD (`hud_sprite`), Font Rendering & Localization (`font_demo`)
-  - [ ] Interactive Demo: Dialogue Text Box showcase (`dialogue_demo`)
+  - [x] Interactive Demo: Dialogue Text Box showcase (`dialogue_demo`)
   - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 - **Version 0.5.0**: *Developer Tooling & AI Agent Workflow*
   - [ ] Deterministic hardware resource auditing CLI `mergen` (VRAM overlap check, ELF section sizer, VBlank cycle budget)

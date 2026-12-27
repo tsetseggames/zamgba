@@ -348,6 +348,15 @@ pub fn build(b: *std.Build) void {
     font_demo_rom.root_module.addImport("font_demo", texts_mod);
     font_demo_rom.root_module.addImport("font_ark12", font_ark12_mod);
 
+    var dialogue_demo_rom = arm.addROM(b, .{
+        .optimize = optimize,
+        .name = "dialogue_demo",
+        .root_source_file = b.path("demo/engine/dialogue_demo.zig"),
+    });
+
+    dialogue_demo_rom.root_module.addImport(LibName, m);
+    dialogue_demo_rom.root_module.addImport("font_ark12", font_ark12_mod);
+
     // Unit tests are compiled and executed in host machine. Some
     // GBA-specific code, e.g., manipulation of registers, will not be
     // covered by unit tests.

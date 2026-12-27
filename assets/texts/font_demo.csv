@@ -4,3 +4,7 @@ msg_welcome,Welcome to GBA!,欢迎来到 GBA 世界！
 msg_desc,ZamGBA provides 1bpp compact bitmap font rendering with zero RAM overhead. Fonts created by TakWolf.,ZamGBA 提供零内存开销的 1bpp 紧凑点阵字体排版系统。本 demo 字体来自 TakWolf 的工作。
 msg_prompt,Press A to switch language,按 A 键切换语言
 msg_status,Language: English,语言：简体中文
+dlg_p1,ZamGBA Dialogue Engine Mode 0 TextLayer Demo,ZamGBA 对话引擎 Mode 0 文本层演示
+dlg_p2,Typewriter cadence is active. Press A to advance page!,打字机节奏已激活。按 A 键翻页！
+dlg_p3,Welcome to GBA! 1bpp font with zero RAM overhead.,欢迎来到 GBA 世界！ 1bpp 字体零内存开销。
+dlg_p4,The dialogue sequence has finished. Press B to restart!,对话序列已完成。按 B 键重新开始！
