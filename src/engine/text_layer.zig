@@ -29,18 +29,27 @@ pub const TextLayerOptions = struct {
 /// GBA 4bpp pixel format packs 8 pixels into 32 bits (bits 0..3: leftmost pixel, bits 28..31: rightmost pixel).
 /// 1bpp bitmask has bit 7 (0x80) as leftmost pixel and bit 0 (0x01) as rightmost pixel.
 pub fn expandGlyphRow(mask: u8, fg_color: u4) u32 {
-    _ = mask;
-    _ = fg_color;
-    // Stub implementation for TDD Red
-    return 0;
+    var word: u32 = 0;
+    inline for (0..8) |col| {
+        const bit: u3 = @intCast(7 - col);
+        if (((mask >> bit) & 1) != 0) {
+            word |= @as(u32, fg_color) << @as(u5, @intCast(col * 4));
+        }
+    }
+    return word;
 }
 
 /// Expands an 8x8 1bpp glyph bitmap (8 bytes) into a standard 4bpp GBA tile ([8]u32).
 pub fn expandGlyphToTile(bitmap: []const u8, fg_color: u4) Tile4bpp {
-    _ = bitmap;
-    _ = fg_color;
-    // Stub implementation for TDD Red
-    return std.mem.zeroes(Tile4bpp);
+    var tile: Tile4bpp = undefined;
+    const limit = @min(bitmap.len, 8);
+    for (0..limit) |row| {
+        tile[row] = expandGlyphRow(bitmap[row], fg_color);
+    }
+    for (limit..8) |row| {
+        tile[row] = 0;
+    }
+    return tile;
 }
 
 /// Mode 0 hardware text rendering layer managing screenblock entries and dynamic tile expansion.
@@ -80,14 +89,11 @@ pub const TextLayer = struct {
     }
 
     pub fn setCursor(self: *TextLayer, x: u5, y: u5) void {
-        _ = self;
-        _ = x;
-        _ = y;
+        self.cursor = .{ .x = x, .y = y };
     }
 
     pub fn getCursor(self: *const TextLayer) Cursor {
-        _ = self;
-        return .{};
+        return self.cursor;
     }
 
     pub fn setStartCol(self: *TextLayer, col: u5) void {
@@ -103,33 +109,60 @@ pub const TextLayer = struct {
     }
 
     pub fn clear(self: *TextLayer) void {
-        _ = self;
+        if (self.screen_buffer) |buf| {
+            @memset(buf, 0);
+        } else if (hal.specs.is_gba_target) {
+            const ptr = hal.display.getScreenblockPtr(self.options.screenblock);
+            for (0..1024) |i| {
+                ptr[i] = 0;
+            }
+        }
     }
 
     pub fn writeScreenEntry(self: *TextLayer, x: u5, y: u5, entry: ScreenEntry) void {
-        _ = self;
-        _ = x;
-        _ = y;
-        _ = entry;
+        const idx = @as(usize, y) * 32 + @as(usize, x);
+        if (self.screen_buffer) |buf| {
+            buf[idx] = entry.raw();
+        } else if (hal.specs.is_gba_target) {
+            hal.display.getScreenblockPtr(self.options.screenblock)[idx] = entry.raw();
+        }
     }
 
     pub fn getScreenEntry(self: *const TextLayer, x: u5, y: u5) ScreenEntry {
-        _ = self;
-        _ = x;
-        _ = y;
+        const idx = @as(usize, y) * 32 + @as(usize, x);
+        if (self.screen_buffer) |buf| {
+            return ScreenEntry.fromRaw(buf[idx]);
+        } else if (hal.specs.is_gba_target) {
+            return ScreenEntry.fromRaw(hal.display.getScreenblockPtr(self.options.screenblock)[idx]);
+        }
         return .{};
     }
 
     pub fn writeChar(self: *TextLayer, char_code: u8, base_tile: u10) void {
-        _ = self;
-        _ = char_code;
-        _ = base_tile;
+        if (char_code == '\n') {
+            self.cursor.x = self.start_col;
+            self.cursor.y +%= 1;
+            return;
+        }
+
+        const tile_offset: u10 = if (char_code >= 32) @as(u10, char_code - 32) else 0;
+        const tile_idx = base_tile + tile_offset;
+        self.writeScreenEntry(self.cursor.x, self.cursor.y, .{
+            .tile_index = tile_idx,
+            .palette_bank = self.palette_bank,
+        });
+
+        self.cursor.x +%= 1;
+        if (self.cursor.x >= self.max_col) {
+            self.cursor.x = self.start_col;
+            self.cursor.y +%= 1;
+        }
     }
 
     pub fn writeText(self: *TextLayer, text: []const u8, base_tile: u10) void {
-        _ = self;
-        _ = text;
-        _ = base_tile;
+        for (text) |b| {
+            self.writeChar(b, base_tile);
+        }
     }
 };
 
