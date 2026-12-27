@@ -1,6 +1,12 @@
 const std = @import("std");
 const hal = @import("zamgba-hal");
 const tilemap = @import("tilemap.zig");
+const dialogue_mod = @import("dialogue.zig");
+const DialogueBox = dialogue_mod.DialogueBox;
+const DialogueUpdateStatus = dialogue_mod.DialogueUpdateStatus;
+const InputState = @import("input.zig").InputState;
+const font_mod = @import("gfx2d/font.zig");
+pub const Glyph = font_mod.Glyph;
 const ScreenEntry = tilemap.ScreenEntry;
 const Tile4bpp = tilemap.Tile4bpp;
 
@@ -10,6 +16,26 @@ pub const Cursor = struct {
     y: u5 = 0,
 };
 
+/// Bounding rectangle in 8x8 tile units for Mode 0 dynamic text rasterization.
+pub const TextWindow = struct {
+    tile_x: u5 = 2,
+    tile_y: u5 = 15,
+    tile_w: u5 = 26,
+    tile_h: u5 = 4,
+
+    pub inline fn pixelWidth(self: TextWindow) u16 {
+        return @as(u16, self.tile_w) * 8;
+    }
+
+    pub inline fn pixelHeight(self: TextWindow) u16 {
+        return @as(u16, self.tile_h) * 8;
+    }
+
+    pub inline fn tileCount(self: TextWindow) u16 {
+        return @as(u16, self.tile_w) * @as(u16, self.tile_h);
+    }
+};
+
 /// Configuration options for Mode 0 background text layer.
 pub const TextLayerOptions = struct {
     bg_id: hal.display.BgId = .bg0,
@@ -17,6 +43,9 @@ pub const TextLayerOptions = struct {
     charblock: u2 = 0,
     screenblock: u5 = 28,
     palette_bank: u4 = 0,
+    base_tile: u10 = 0,
+    line_spacing: u8 = 2,
+    window: TextWindow = .{},
     start_col: u5 = 0,
     max_col: u5 = 30,
     /// Optional mock screenbuffer (1024 u16 entries) for testing on host without hardware MMIO.
@@ -59,6 +88,11 @@ pub const TextLayer = struct {
     start_col: u5,
     max_col: u5,
     palette_bank: u4,
+    base_tile: u10,
+    line_spacing: u8,
+    window: TextWindow,
+    pen_x: u16 = 0,
+    pen_y: u16 = 0,
     screen_buffer: ?[]u16 = null,
     char_buffer: ?[]u32 = null,
 
@@ -69,6 +103,9 @@ pub const TextLayer = struct {
             .start_col = options.start_col,
             .max_col = options.max_col,
             .palette_bank = options.palette_bank,
+            .base_tile = options.base_tile,
+            .line_spacing = options.line_spacing,
+            .window = options.window,
             .screen_buffer = options.mock_screen_buffer,
             .char_buffer = options.mock_char_buffer,
         };
@@ -86,6 +123,45 @@ pub const TextLayer = struct {
         }
 
         return layer;
+    }
+
+    /// Pre-maps Screenblock cells within TextWindow to sequential tile indices starting from base_tile.
+    pub fn initWindow(self: *TextLayer) void {
+        _ = self;
+    }
+
+    /// Clears 4bpp Charblock tile memory for all tiles inside TextWindow, and resets pen coordinates.
+    pub fn clearWindow(self: *TextLayer) void {
+        _ = self;
+    }
+
+    /// Blits a 1bpp glyph bitmap into the 4bpp tile buffer at sub-tile pen pixel coordinates.
+    pub fn bltGlyph(self: *TextLayer, pen_x: u16, pen_y: u16, glyph: Glyph) void {
+        _ = self;
+        _ = pen_x;
+        _ = pen_y;
+        _ = glyph;
+    }
+
+    /// Consumes incremental typewriter status, blitting new glyphs and advancing pen coordinates.
+    pub fn consumeStatus(self: *TextLayer, status: DialogueUpdateStatus, comptime Font: type) void {
+        _ = self;
+        _ = status;
+        _ = Font;
+    }
+
+    /// Advances DialogueBox state and reactively updates TextLayer.
+    pub fn stepDialogue(
+        self: *TextLayer,
+        dialogue: *DialogueBox,
+        input: ?*const InputState,
+        comptime Font: type,
+    ) DialogueUpdateStatus {
+        _ = self;
+        _ = dialogue;
+        _ = input;
+        _ = Font;
+        return .{};
     }
 
     pub fn setCursor(self: *TextLayer, x: u5, y: u5) void {
@@ -298,4 +374,236 @@ test "[TXT006: stream ASCII text into mock screenbuffer and advance cursor]" {
     // Cursor should now be at (1, 1)
     try std.testing.expectEqual(@as(u5, 1), layer.getCursor().x);
     try std.testing.expectEqual(@as(u5, 1), layer.getCursor().y);
+}
+
+test "[TXT007: initWindow maps screenblock entries to sequential Charblock tile indices]" {
+    var mock_screen: [1024]u16 = std.mem.zeroes([1024]u16);
+    var layer = TextLayer.init(.{
+        .mock_screen_buffer = &mock_screen,
+        .base_tile = 64,
+        .palette_bank = 3,
+        .window = .{
+            .tile_x = 2,
+            .tile_y = 4,
+            .tile_w = 4,
+            .tile_h = 2,
+        },
+    });
+
+    layer.initWindow();
+
+    // TextWindow is 4x2 = 8 tiles starting at base_tile 64
+    for (0..2) |ty| {
+        for (0..4) |tx| {
+            const entry = layer.getScreenEntry(@intCast(2 + tx), @intCast(4 + ty));
+            const expected_tile: u10 = @intCast(64 + ty * 4 + tx);
+            try std.testing.expectEqual(expected_tile, entry.tile_index);
+            try std.testing.expectEqual(@as(u4, 3), entry.palette_bank);
+        }
+    }
+
+    // Outside the window should remain empty
+    try std.testing.expectEqual(@as(u10, 0), layer.getScreenEntry(0, 0).tile_index);
+}
+
+test "[TXT008: bltGlyph soft-rasterizes 1bpp glyph across 8x8 tile boundaries into 4bpp Charblock]" {
+    // 8 tiles allocated in window: 4x2 tiles = 8 tiles * 8 words per tile = 64 words
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+    var layer = TextLayer.init(.{
+        .base_tile = 0,
+        .mock_char_buffer = &mock_char,
+        .window = .{
+            .tile_x = 0,
+            .tile_y = 0,
+            .tile_w = 4,
+            .tile_h = 2,
+        },
+    });
+
+    // 4x8 glyph with all 4 pixels set on row 0: 0xF0 (1111 0000)
+    const line_bitmap = [_]u8{ 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    const glyph: Glyph = .{
+        .width = 4,
+        .height = 8,
+        .advance_x = 4,
+        .offset_x = 0,
+        .offset_y = 0,
+        .bitmap = &line_bitmap,
+    };
+
+    // Blit at pen_x = 6, pen_y = 0:
+    // Pixel 0, 1 -> sub_x = 6, 7 in Tile (0, 0) (tile index 0, row 0)
+    // Pixel 2, 3 -> sub_x = 0, 1 in Tile (1, 0) (tile index 1, row 0)
+    layer.bltGlyph(6, 0, glyph);
+
+    // Tile 0 is words 0..7. Row 0 is word 0.
+    // Nibbles 6 and 7 should be 1: (0x1 << 24) | (0x1 << 28) = 0x11000000
+    try std.testing.expectEqual(@as(u32, 0x11000000), mock_char[0]);
+
+    // Tile 1 is words 8..15. Row 0 is word 8.
+    // Nibbles 0 and 1 should be 1: (0x1 << 0) | (0x1 << 4) = 0x00000011
+    try std.testing.expectEqual(@as(u32, 0x00000011), mock_char[8]);
+}
+
+test "[TXT009: consumeStatus reactively advances pen, wraps lines, and blits glyphs from DialogueUpdateStatus]" {
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+    var layer = TextLayer.init(.{
+        .base_tile = 0,
+        .line_spacing = 2,
+        .mock_char_buffer = &mock_char,
+        .window = .{
+            .tile_x = 0,
+            .tile_y = 0,
+            .tile_w = 2, // width = 16 pixels
+            .tile_h = 4, // height = 32 pixels
+        },
+    });
+
+    const dot_bitmap = [_]u8{ 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    const glyph_a: Glyph = .{
+        .width = 8,
+        .height = 8,
+        .advance_x = 10,
+        .offset_x = 0,
+        .offset_y = 0,
+        .bitmap = &dot_bitmap,
+    };
+
+    const MockFont = struct {
+        pub const line_height: u8 = 8;
+        pub fn getGlyph(codepoint: u21) ?Glyph {
+            if (codepoint == 'A') return glyph_a;
+            return null;
+        }
+    };
+
+    // First char 'A' (advance 10 fits in 16px window)
+    layer.consumeStatus(.{ .new_char = "A" }, MockFont);
+    try std.testing.expectEqual(@as(u16, 10), layer.pen_x);
+    try std.testing.expectEqual(@as(u16, 0), layer.pen_y);
+
+    // Second char 'A' (10 + 10 = 20 > 16px => wraps to next line at pen_x=0, pen_y = 8 + 2 = 10)
+    layer.consumeStatus(.{ .new_char = "A" }, MockFont);
+    try std.testing.expectEqual(@as(u16, 10), layer.pen_x);
+    try std.testing.expectEqual(@as(u16, 10), layer.pen_y);
+}
+
+test "[TXT010: stepDialogue integrates DialogueBox edge-triggered ticks and updates text layer]" {
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+    var layer = TextLayer.init(.{
+        .base_tile = 0,
+        .mock_char_buffer = &mock_char,
+        .window = .{
+            .tile_x = 0,
+            .tile_y = 0,
+            .tile_w = 4,
+            .tile_h = 2,
+        },
+    });
+
+    var box = DialogueBox.init(.{
+        .char_delay_frames = 1,
+    });
+    box.startSingle("A");
+
+    const dot_bitmap = [_]u8{ 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    const MockFont = struct {
+        pub const line_height: u8 = 8;
+        pub fn getGlyph(codepoint: u21) ?Glyph {
+            if (codepoint == 'A') return .{
+                .width = 8,
+                .height = 8,
+                .advance_x = 8,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &dot_bitmap,
+            };
+            return null;
+        }
+    };
+
+    var input = InputState{};
+    const status = layer.stepDialogue(&box, &input, MockFont);
+
+    try std.testing.expectEqualStrings("A", status.new_char);
+    try std.testing.expectEqual(@as(u16, 8), layer.pen_x);
+    try std.testing.expect(box.isWaitingPrompt());
+}
+
+test "[TXT011: full dialogue game loop lifecycle stepping multiple pages to completion]" {
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+    var layer = TextLayer.init(.{
+        .base_tile = 0,
+        .mock_char_buffer = &mock_char,
+        .window = .{
+            .tile_x = 0,
+            .tile_y = 0,
+            .tile_w = 4,
+            .tile_h = 2,
+        },
+    });
+
+    var box = DialogueBox.init(.{
+        .char_delay_frames = 2,
+        .confirm_key = .A,
+    });
+
+    const pages = [_][]const u8{
+        "AB",
+        "A",
+    };
+    box.start(&pages);
+
+    const dot_bitmap = [_]u8{ 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    const MockFont = struct {
+        pub const line_height: u8 = 8;
+        pub fn getGlyph(codepoint: u21) ?Glyph {
+            if (codepoint == 'A') return .{
+                .width = 8,
+                .height = 8,
+                .advance_x = 8,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &dot_bitmap,
+            };
+            if (codepoint == 'B') return .{
+                .width = 8,
+                .height = 8,
+                .advance_x = 6,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &dot_bitmap,
+            };
+            return null;
+        }
+    };
+
+    var input = InputState{};
+    var total_frames: usize = 0;
+
+    // Simulated frame-by-frame game loop
+    while (!box.isFinished()) {
+        total_frames += 1;
+        if (total_frames > 100) break; // Infinite loop guard
+
+        // Tick dialogue progression through TextLayer
+        const status = layer.stepDialogue(&box, &input, MockFont);
+
+        // When a page completes typing and waits for player prompt:
+        // simulate pressing A on the next frame to advance or finish
+        if (box.isWaitingPrompt()) {
+            input.updateWithRaw(@backingInt(hal.joypad.Key.A));
+        } else {
+            input.updateWithRaw(0);
+        }
+
+        // If dialogue finished on this frame, loop ends
+        if (status.dialogue_finished) {
+            break;
+        }
+    }
+
+    try std.testing.expect(box.isFinished());
+    try std.testing.expect(box.isJustFinished());
+    try std.testing.expect(total_frames > 0);
 }

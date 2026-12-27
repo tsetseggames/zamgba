@@ -22,15 +22,15 @@ GBA hardware operates primarily in **Mode 0** (tiled backgrounds and hardware sp
 |      DialogueBox      |              |       TextLayer       |
 |  (Pure State Machine) |              | (Mode 0 Tile Pipeline)|
 |-----------------------|              |-----------------------|
-| - Typewriter cadence  |              | - Allocates BG channel|
-| - Codepoint progression              |   (.bg_id, .priority) |
-| - Fast-forward & skip |              | - 1bpp->4bpp tile     |
-| - Pagination          |              |   decompression       |
-| - Pure UTF-8 slicing  |              | - VRAM CharBlock &    |
-| - No drawing code     |              |   Screenblock updates |
+| - Typewriter cadence  |              | - Static Screenblock  |
+| - Codepoint progression              |   window layout       |
+| - Fast-forward & skip |              | - Dynamic Tile Soft-  |
+| - Pagination          |              |   Rasterization (4bpp)|
+| - Event status stream |              | - Cross-tile Blitting |
+| - No drawing code     |              | - Reactive consumer   |
 +-----------------------+              +-----------------------+
          |                                       ^
-         | getRevealedText()                     |
+         | DialogueUpdateStatus (new_char, etc.) |
          +---------------------------------------+
 ```
 
@@ -130,25 +130,52 @@ pub const DialogueBoxConfig = struct {
 
 ## 3. TextLayer (Mode 0) Specification
 
-### 3.1 Hardware Registration & Prioritization
+### 3.1 Architecture: Reactive Streaming & Dynamic Tile Soft-Rasterization
 
-Because `TextLayer` is an engine-level background layer, it mirrors `TileMapLayer` conventions:
+Zamgba exclusively standardizes on a **single unified text output paradigm**:
+1. **Event-Driven Reactive API**: Text rendering is strictly reactive. `TextLayer` consumes the incremental `DialogueUpdateStatus` stream emitted by `DialogueBox.update()`. Characters are always output via typewriter progression.
+2. **Dynamic Tile Soft-Rasterization**: Rather than mapping static pre-baked 8x8 character tiles into Screenblocks, `TextLayer` treats a designated rectangular region of Mode 0 tiles as a **sub-pixel software canvas**:
+   - The Screenblock window ($W \times H$ tiles, e.g. $28 \times 4 = 112$ tiles) is populated once at initialization with sequential tile indices (`base_tile + 0`, `base_tile + 1`, ...) and `palette_bank`. The Screenblock remains static during typing.
+   - Text rasterization occurs directly into the backing 4bpp Charblock tiles by computing the pixel offset `(pen_x, pen_y)`.
+   - **Cross-Tile Boundary Blitting**: Because West/Latin fonts are proportional (e.g. `'i'` is 3px wide, `'W'` is 7px wide) and CJK fonts are larger than single hardware tiles (e.g. 12x12 or 16x16 px), glyphs frequently cross 8x8 tile boundaries. The soft-rasterizer uses bitwise shifts and bitwise OR masks to write glyph bits into adjacent tiles seamlessly.
+   - **Zero-Bake Palette Rule**: Pixel strokes are written strictly as palette color index `1`. Font color is selected entirely via `ScreenEntry.palette_bank` (0..15).
+   - **Automatic Alignment**: Both proportional Western fonts and CJK monospace fonts use the identical rasterizer. For CJK fonts, constant `advance_x` (e.g. 12px) guarantees crisp, automatic grid alignment without special-casing.
+
+### 3.2 Hardware Registration & Options
 
 ```zig
+pub const TextWindow = struct {
+    tile_x: u5 = 2,
+    tile_y: u5 = 15,
+    tile_w: u5 = 28,
+    tile_h: u5 = 4,
+};
+
 pub const TextLayerOptions = struct {
     bg_id: BgId = .bg0,
     priority: u2 = 0,
     charblock: u2 = 0,
     screenblock: u5 = 28,
     palette_bank: u4 = 0,
+    base_tile: u10 = 0,
+    window: TextWindow = .{},
+    line_spacing: u8 = 2,
 };
 ```
 
 - **`bg_id`**: Configures the hardware background generator (`REG_BG0CNT` through `REG_BG3CNT`).
 - **`priority`**: PPU priority bits (`0` = top/foreground, `3` = bottom/background).
-- **1bpp-to-4bpp Dynamic Expansion**:
-  - Fonts in ROM are stored as 1bpp masks.
-  - When characters are rendered, `TextLayer` expands 1bpp rows into 4bpp nibbles and streams them into VRAM CharBlock tiles.
+- **`window`**: Defines the rectangular tile region on the screen for text display.
+- **`base_tile`**: The starting tile offset inside the Charblock reserved for the dynamic tile buffer.
+
+### 3.3 Reactive API
+
+- `consumeStatus(self: *TextLayer, status: DialogueUpdateStatus, comptime Font: type) void`:
+  Processes an incremental update from `DialogueBox`:
+  - If `status.dialogue_finished` or page is cleared: resets pen `(0, 0)` and clears the Charblock tile buffer to zero.
+  - If `status.new_char.len > 0`: decodes the UTF-8 codepoint, looks up the glyph from `Font`, soft-rasterizes it into the dynamic tile buffer at `(pen_x, pen_y)`, and advances `pen_x += glyph.advance_x`. If `pen_x + glyph.advance_x > max_width_pixels`, wraps to next line `(0, pen_y + line_height + line_spacing)`.
+- `stepDialogue(self: *TextLayer, dialogue: *DialogueBox, input: ?*const InputState, comptime Font: type) DialogueUpdateStatus`:
+  Convenience helper ticking the dialogue box and consuming its returned status in a single call.
 
 ---
 
