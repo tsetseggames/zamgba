@@ -33,6 +33,11 @@ pub const dialogue = @import("dialogue.zig");
 pub const DialogueBox = dialogue.DialogueBox;
 pub const DialogueBoxConfig = dialogue.DialogueBoxConfig;
 pub const DialogueState = dialogue.DialogueState;
+pub const DialogueUpdateStatus = dialogue.DialogueUpdateStatus;
+
+pub const text_layer = @import("text_layer.zig");
+pub const TextLayer = text_layer.TextLayer;
+pub const TextLayerOptions = text_layer.TextLayerOptions;
 
 pub const camera = @import("camera.zig");
 pub const Camera2D = camera.Camera2D;
