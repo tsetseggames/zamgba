@@ -199,5 +199,7 @@ The following items are identified for resolution during implementation and post
   - [ ] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
   - [ ] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
   - [ ] Tile upload via VBlank DMA or direct buffer write.
+- [ ] **HAL Font API Relocation**:
+  - [ ] Relocate Mode 3 / Mode 5 `context`-based bitmap font drawing APIs (`drawGlyph`, `drawText`) from `engine/gfx2d/font.zig` to `zamgba.hal` (`src/hal/font.zig`), keeping `engine` strictly Mode 0.
 - [ ] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
   - [ ] Mode 0 scene showcasing `DialogueBox` driving `TextLayer` alongside sprites and tilemaps.
