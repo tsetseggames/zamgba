@@ -80,15 +80,15 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
 - **Rendering Modes**:
   - [x] **Bitmap Modes (Mode 3 / Mode 5)**: Direct 1bpp ROM mask streaming using bitwise shifts with zero auxiliary RAM allocations.
   - [ ] **Mode 0 Exclusivity Refactor**: Relocate Mode 3 / Mode 5 `context`-based bitmap font APIs (`drawText`, `drawGlyph`) from `engine/gfx2d/font.zig` to `zamgba.hal` (`src/hal/font.zig`), ensuring `engine` exclusively targets Mode 0 hardware.
-  - [ ] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
+  - [x] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
 - [x] **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
   - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
   - Deterministic Unicode Scanner (`useg text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
   - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
   - [x] Pure model architecture (`DialogueBox`): Zero drawing logic, pure state machine managing typewriter reveal cadence, fast-forwarding, pagination, incremental `DialogueUpdateStatus` stream, and multi-key input polling (`isJustFinished`).
-  - [ ] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with hardware `.bg_id` and `.priority` controls.
-  - [ ] Text formatting controls: line breaks, automatic word wrapping, pagination, and multi-page sequences.
+  - [x] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with hardware `.bg_id` and `.priority` controls.
+  - [x] Text formatting controls: line breaks, automatic word wrapping, pagination, and multi-page sequences.
   - [ ] Flashing prompt indicators and clean non-blocking edge polling without function pointers/callbacks.
 - **Demos**: `demo/engine/font_demo.zig`, `demo/engine/dialogue_demo.zig`.
 

@@ -127,27 +127,104 @@ pub const TextLayer = struct {
 
     /// Pre-maps Screenblock cells within TextWindow to sequential tile indices starting from base_tile.
     pub fn initWindow(self: *TextLayer) void {
-        _ = self;
+        for (0..self.window.tile_h) |ty| {
+            for (0..self.window.tile_w) |tx| {
+                const tile_idx: u10 = @intCast(self.base_tile + ty * self.window.tile_w + tx);
+                const sx: u5 = @intCast(self.window.tile_x + tx);
+                const sy: u5 = @intCast(self.window.tile_y + ty);
+                self.writeScreenEntry(sx, sy, .{
+                    .tile_index = tile_idx,
+                    .palette_bank = self.palette_bank,
+                });
+            }
+        }
     }
 
     /// Clears 4bpp Charblock tile memory for all tiles inside TextWindow, and resets pen coordinates.
     pub fn clearWindow(self: *TextLayer) void {
-        _ = self;
+        const tile_count = @as(usize, self.window.tile_w) * @as(usize, self.window.tile_h);
+        const start_word = @as(usize, self.base_tile) * 8;
+        const total_words = tile_count * 8;
+        if (self.char_buffer) |buf| {
+            if (start_word + total_words <= buf.len) {
+                @memset(buf[start_word .. start_word + total_words], 0);
+            }
+        } else if (hal.specs.is_gba_target) {
+            const ptr = hal.display.getCharblockPtr(self.options.charblock);
+            for (0..total_words) |i| {
+                ptr[start_word + i] = 0;
+            }
+        }
+        self.pen_x = 0;
+        self.pen_y = 0;
+    }
+
+    fn drawSubTilePixel(self: *TextLayer, px: i32, py: i32) void {
+        const max_w_px = @as(i32, self.window.tile_w) * 8;
+        const max_h_px = @as(i32, self.window.tile_h) * 8;
+        if (px < 0 or px >= max_w_px or py < 0 or py >= max_h_px) return;
+
+        const tile_col = @as(usize, @intCast(px)) / 8;
+        const tile_row = @as(usize, @intCast(py)) / 8;
+        const tile_in_window = tile_row * self.window.tile_w + tile_col;
+        const tile_idx = self.base_tile + tile_in_window;
+        const pixel_x_in_tile: u5 = @intCast(@as(usize, @intCast(px)) % 8);
+        const pixel_y_in_tile = @as(usize, @intCast(py)) % 8;
+        const word_idx = tile_idx * 8 + pixel_y_in_tile;
+        const pixel_mask: u32 = @as(u32, 1) << (pixel_x_in_tile * 4);
+
+        if (self.char_buffer) |buf| {
+            if (word_idx < buf.len) buf[word_idx] |= pixel_mask;
+        } else if (hal.specs.is_gba_target) {
+            hal.display.getCharblockPtr(self.options.charblock)[word_idx] |= pixel_mask;
+        }
     }
 
     /// Blits a 1bpp glyph bitmap into the 4bpp tile buffer at sub-tile pen pixel coordinates.
     pub fn bltGlyph(self: *TextLayer, pen_x: u16, pen_y: u16, glyph: Glyph) void {
-        _ = self;
-        _ = pen_x;
-        _ = pen_y;
-        _ = glyph;
+        const gx = @as(i32, pen_x) + glyph.offset_x;
+        const gy = @as(i32, pen_y) + glyph.offset_y;
+        const row_bytes = @divCeil(@as(usize, glyph.width), 8);
+
+        for (0..glyph.height) |row| {
+            const row_offset = row * row_bytes;
+            for (0..glyph.width) |col| {
+                const byte_idx = row_offset + (col / 8);
+                const bit_idx: u3 = @intCast(col % 8);
+                const mask = @as(u8, 0x80) >> bit_idx;
+                if ((glyph.bitmap[byte_idx] & mask) == 0) continue;
+
+                const px = gx + @as(i32, @intCast(col));
+                const py = gy + @as(i32, @intCast(row));
+                self.drawSubTilePixel(px, py);
+            }
+        }
     }
 
     /// Consumes incremental typewriter status, blitting new glyphs and advancing pen coordinates.
     pub fn consumeStatus(self: *TextLayer, status: DialogueUpdateStatus, comptime Font: type) void {
-        _ = self;
-        _ = status;
-        _ = Font;
+        if (status.new_char.len == 0) return;
+        const max_w: u16 = @as(u16, self.window.tile_w) * 8;
+        const view = std.unicode.Utf8View.init(status.new_char) catch return;
+        var iter = view.iterator();
+        while (iter.nextCodepoint()) |codepoint| {
+            const glyph_raw = Font.getGlyph(codepoint) orelse continue;
+            const glyph: Glyph = .{
+                .width = glyph_raw.width,
+                .height = glyph_raw.height,
+                .advance_x = glyph_raw.advance_x,
+                .offset_x = glyph_raw.offset_x,
+                .offset_y = glyph_raw.offset_y,
+                .bitmap = glyph_raw.bitmap,
+            };
+            const line_h: u16 = if (@hasDecl(Font, "line_height")) Font.line_height else glyph.height;
+            if (self.pen_x + glyph.advance_x > max_w) {
+                self.pen_x = 0;
+                self.pen_y += line_h + self.line_spacing;
+            }
+            self.bltGlyph(self.pen_x, self.pen_y, glyph);
+            self.pen_x += glyph.advance_x;
+        }
     }
 
     /// Advances DialogueBox state and reactively updates TextLayer.
@@ -157,11 +234,24 @@ pub const TextLayer = struct {
         input: ?*const InputState,
         comptime Font: type,
     ) DialogueUpdateStatus {
-        _ = self;
-        _ = dialogue;
-        _ = input;
-        _ = Font;
-        return .{};
+        if (dialogue.isTyping() and dialogue.revealed_bytes == 0 and (self.pen_x != 0 or self.pen_y != 0)) {
+            self.clearWindow();
+        }
+        const old_bytes = dialogue.revealed_bytes;
+        const status = dialogue.update(input);
+        if (dialogue.revealed_bytes > old_bytes and status.new_char.len == 0) {
+            // Fast-forward occurred
+            const full_revealed = dialogue.getRevealedText();
+            const remaining = full_revealed[old_bytes..];
+            self.consumeStatus(.{
+                .new_char = remaining,
+                .page_completed = status.page_completed,
+                .dialogue_finished = status.dialogue_finished,
+            }, Font);
+        } else {
+            self.consumeStatus(status, Font);
+        }
+        return status;
     }
 
     pub fn setCursor(self: *TextLayer, x: u5, y: u5) void {

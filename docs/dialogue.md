@@ -222,10 +222,10 @@ The following items are identified for resolution during implementation and post
   - [x] Multi-page pagination (`start()`) and single-page convenience (`startSingle()`).
   - [x] Incremental frame streaming via `DialogueUpdateStatus` (`new_char`, `page_completed`, `dialogue_finished`).
   - [x] Full unit test coverage (`test/unittest.zig` / `[DLG001]`–`[DLG007]`).
-- [ ] **Mode 0 `TextLayer` (`src/engine/text_layer.zig`)**:
-  - [ ] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
-  - [ ] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
-  - [ ] Tile upload via VBlank DMA or direct buffer write.
+- [x] **Mode 0 `TextLayer` (`src/engine/text_layer.zig`)**:
+  - [x] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
+  - [x] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
+  - [x] Tile upload via VBlank DMA or direct buffer write.
 - [ ] **HAL Font API Relocation**:
   - [ ] Relocate Mode 3 / Mode 5 `context`-based bitmap font drawing APIs (`drawGlyph`, `drawText`) from `engine/gfx2d/font.zig` to `zamgba.hal` (`src/hal/font.zig`), keeping `engine` strictly Mode 0.
 - [ ] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
