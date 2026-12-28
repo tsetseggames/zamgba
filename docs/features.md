@@ -79,15 +79,19 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
   - Bundled open-source fonts: Ark Pixel Font (CJK 10px/12px) and Retro Pixel Font (Latin 8px), both licensed under OFL-1.1.
 - **Rendering Modes**:
   - [x] **Bitmap Modes (Mode 3 / Mode 5)**: Direct 1bpp ROM mask streaming using bitwise shifts with zero auxiliary RAM allocations.
-  - [ ] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
+  - [x] **Context-Based vs. Mode 0 Distinction**: Kept generic context-based drawing routines (`drawText`, `drawGlyph`, `drawLine`) in `engine.gfx2d`, while designating `TextLayer` as the primary Mode 0 typography engine.
+  - [x] **Tile Modes (Mode 0 Background Text Layer)**: Dynamic 1bpp-to-4bpp tile expansion on VRAM CharBlock upload, keeping ROM 1bpp while satisfying hardware tile requirements.
 - [x] **Centralized Text & Localization Subsystem (`docs/text_and_localization.md`)**:
   - Source format: Non-programmer friendly multilingual CSV tables in `assets/texts/*.csv` (e.g., `key,en,zh`).
   - Deterministic Unicode Scanner (`useg text-scan`): Decodes UTF-8 with `std.unicode.Utf8View`, collects all unique codepoints, merges with base ASCII (32–126), and automatically filters font subsets for minimal ROM footprint.
   - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
-  - [ ] Typewriter text stream effect with configurable character reveal cadence.
-  - [ ] Text formatting controls: line breaks, automatic word wrapping, pagination, and color bank switching.
-  - [ ] Flashing "Press A / START" indicator and dialogue dismissal callback.
+  - [x] Pure model architecture (`DialogueBox`): Zero drawing logic, pure state machine managing typewriter reveal cadence, fast-forwarding, pagination, incremental `DialogueUpdateStatus` stream, and multi-key input polling (`isJustFinished`).
+  - [x] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with automated `BgVramManager` allocation and `manual_placement` override.
+  - [x] Decoupled Background VRAM manager (`BgVramManager` in `bg_vram.zig`): Shared resource allocator avoiding circular dependencies between `tilemap` and `text_layer`.
+  - [x] Compile-time text overflow validation (`TextLayer.assertPagesFit`): Zero-runtime-cost verification ensuring all pages fit horizontally (pixel width) and vertically (window line capacity).
+  - [x] Text formatting controls: line breaks, automatic character wrap, pagination, and multi-page sequences.
+  - [x] Flashing prompt indicators (`▼` cursor sprite) and clean non-blocking edge polling without function pointers/callbacks.
 - **Demos**: `demo/engine/font_demo.zig`, `demo/engine/dialogue_demo.zig`.
 
 ### 3.4 Gamepad Input Edge Detection
@@ -110,7 +114,7 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
 - [x] `demo/engine/hud_tilemap.zig`: Fixed HUD bar overlaying parallax scrolling world.
 - [x] `demo/engine/hud_sprite.zig`: Screen-space animated Sprite UI.
 - [x] `demo/engine/font_demo.zig`: Bilingual typography (Ark Pixel 12px), automatic line wrapping, and dynamic localization switching.
-- [ ] `demo/engine/dialogue_demo.zig`: Interactive dialogue box with typewriter streaming, pagination, and A-button confirmation.
+- [x] `demo/engine/dialogue_demo.zig`: Interactive dialogue box with typewriter streaming, pagination, and A-button confirmation.
 - [x] Formally retired deprecated prototypes: `demo/engine/flappy_tsetseg.zig` and `demo/engine/flappy_tsetseg_streaming.zig`.
 
 ---

@@ -51,6 +51,7 @@ Zamgba organizes demonstration ROMs into two complementary categories:
 | `[x]` | `hud_tilemap` | `demo/engine/hud_tilemap.zig` | `v0.4.0` | Static status bar on BG0 overlaying scrolling game world, demonstrating GBA layer priority composition (`priority: u2`). |
 | `[x]` | `hud_sprite` | `demo/engine/hud_sprite.zig` | `v0.4.0` | Screen-space Sprite UI (hearts, item counters) rendered via `engine.drawUi` ignoring world camera translation. |
 | `[x]` | `font_demo` | `demo/engine/font_demo.zig` | `v0.4.0` | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
+| `[x]` | `dialogue_demo` | `demo/engine/dialogue_demo.zig` | `v0.4.0` | Mode 0 typewriter dialogue box, multi-page pagination, and fast-forwarding via DialogueBox + TextLayer. |
 
 ### 2.3 Durable Showcase Demo (Full Game Architecture)
 

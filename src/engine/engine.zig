@@ -15,6 +15,10 @@ pub const ui_sprite = @import("ui_sprite.zig");
 pub const UiSprite = ui_sprite.UiSprite;
 pub const uiSprite = ui_sprite.uiSprite;
 
+pub const bg_vram = @import("bg_vram.zig");
+pub const BgVramManager = bg_vram.BgVramManager;
+pub const BgVramError = bg_vram.BgVramError;
+
 pub const tilemap = @import("tilemap.zig");
 pub const ScreenEntry = tilemap.ScreenEntry;
 pub const TileSet = tilemap.TileSet;
@@ -23,11 +27,24 @@ pub const TileMapLayer = tilemap.TileMapLayer;
 pub const TileData = tilemap.TileData;
 pub const Tile4bpp = tilemap.Tile4bpp;
 pub const Tile8bpp = tilemap.Tile8bpp;
-pub const BgVramManager = tilemap.BgVramManager;
-pub const BgVramError = tilemap.BgVramError;
 pub const mapSizeFromBgSize = tilemap.mapSizeFromBgSize;
 pub const EMPTY_TILE_INDEX = tilemap.EMPTY_TILE_INDEX;
 pub const Color = gfx2d.Color;
+
+pub const dialogue = @import("dialogue.zig");
+pub const DialogueBox = dialogue.DialogueBox;
+pub const DialogueBoxConfig = dialogue.DialogueBoxConfig;
+pub const DialogueState = dialogue.DialogueState;
+pub const DialogueUpdateStatus = dialogue.DialogueUpdateStatus;
+
+pub const text_layer = @import("text_layer.zig");
+pub const TextLayer = text_layer.TextLayer;
+pub const TextLayerOptions = text_layer.TextLayerOptions;
+pub const TextWindow = text_layer.TextWindow;
+pub const PageFitStatus = text_layer.PageFitStatus;
+pub const PageValidationResult = text_layer.PageValidationResult;
+pub const validatePages = text_layer.validatePages;
+pub const assertPagesFit = text_layer.assertPagesFit;
 
 pub const camera = @import("camera.zig");
 pub const Camera2D = camera.Camera2D;
@@ -87,17 +104,29 @@ pub fn isForcedBlank() bool {
     return hal.display.isForcedBlank();
 }
 
+/// Hides all unused sprite slots offscreen in shadow OAM.
+/// Pushes all unrendered shadow OAM slots offscreen (attr0 = 160).
+pub fn hideUnusedSprites() void {
+    for (shadow_oam[sprite_count..]) |*obj| {
+        obj.attr0 = 160;
+    }
+}
+
 /// Completes the frame lifecycle:
 /// 1. Waits for VBlank.
 /// 2. Flushes staged DMA transfer queue to VRAM.
-/// 3. Flushes staged shadow OAM to GBA hardware OAM.
-/// 4. Resets dynamic frame sprite counter.
+/// 3. Hides any unused shadow OAM slots offscreen.
+/// 4. Flushes staged shadow OAM to GBA hardware OAM.
+/// 5. Resets dynamic frame sprite counter.
 pub fn nextFrame() void {
     // Wait for VBlank
     hal.waitForVBlank();
 
     // Flush DMA transfers to VRAM during VBlank
     dma_queue.global_queue.flush();
+
+    // Park any unrendered shadow OAM slots offscreen before hardware flush
+    hideUnusedSprites();
 
     // Flush shadow memory to hardware
     const hw_oam = @as([*]volatile hal.oam.ObjAttr, @ptrCast(@alignCast(hal.MemorySections.OAM)));
@@ -215,6 +244,8 @@ test {
     _ = camera;
     _ = gfx2d;
     _ = log;
+    _ = dialogue;
+    _ = text_layer;
 }
 
 test "ENG001: Engine singleton initHardware and drawSprite staging" {
@@ -274,4 +305,25 @@ test "ENG010: engine.drawUi stages UiSprite to shadow OAM bypassing active camer
     try std.testing.expectEqual(@as(u16, 15), shadow_oam[0].attr0 & 0x00FF);
     try std.testing.expectEqual(@as(u16, 25), shadow_oam[0].attr1 & 0x01FF);
     try std.testing.expectEqual(@as(u16, 0), (shadow_oam[0].attr2 >> 10) & 0x03);
+}
+
+test "[ENG011: hideUnusedSprites pushes remaining and unrendered shadow OAM slots offscreen]" {
+    initHardware();
+
+    const test_spr = try StaticSprite.init(physics.Fixed24_8.fromInt(10), physics.Fixed24_8.fromInt(20), 8, 8, .{});
+    drawSprite(&test_spr);
+    try std.testing.expectEqual(@as(usize, 1), sprite_count);
+    try std.testing.expectEqual(@as(u16, 20), shadow_oam[0].attr0 & 0x00FF);
+
+    // Frame 1 ends: hideUnusedSprites() hides slots from sprite_count (1) to TOTAL_SPRITES (128)
+    hideUnusedSprites();
+    try std.testing.expectEqual(@as(u16, 20), shadow_oam[0].attr0 & 0x00FF);
+    try std.testing.expectEqual(@as(u16, 160), shadow_oam[1].attr0);
+
+    // Frame 2 begins: 0 sprites drawn (sprite_count is reset to 0)
+    sprite_count = 0;
+    // Frame 2 ends: hideUnusedSprites() should hide slots from 0 to 128
+    hideUnusedSprites();
+    // shadow_oam[0] must now be pushed offscreen (attr0 == 160)
+    try std.testing.expectEqual(@as(u16, 160), shadow_oam[0].attr0);
 }

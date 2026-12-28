@@ -186,12 +186,12 @@ pub fn isBgLayerEnabled(bg: BgId) bool {
 }
 
 /// Returns the VRAM pointer for the given Character Base Block (0..3, 16KB each).
-fn getCharblockPtr(cbb: u2) [*]volatile u16 {
+pub fn getCharblockPtr(cbb: u2) [*]volatile u16 {
     return MemorySections.VRAM + (@as(usize, cbb) * (MemorySections.CHARBLOCK_SIZE_BYTES / @sizeOf(u16)));
 }
 
 /// Returns the VRAM pointer for the given Screen Base Block (0..31, 2KB each).
-fn getScreenblockPtr(sbb: u5) [*]volatile u16 {
+pub fn getScreenblockPtr(sbb: u5) [*]volatile u16 {
     return MemorySections.VRAM + (@as(usize, sbb) * (MemorySections.SCREENBLOCK_SIZE_BYTES / @sizeOf(u16)));
 }
 
