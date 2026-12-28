@@ -104,6 +104,12 @@ pub fn isForcedBlank() bool {
     return hal.display.isForcedBlank();
 }
 
+/// Hides all unused sprite slots offscreen in shadow OAM.
+/// Pushes all unrendered shadow OAM slots offscreen (attr0 = 160).
+pub fn hideUnusedSprites() void {
+    // Stub for TDD Red
+}
+
 /// Completes the frame lifecycle:
 /// 1. Waits for VBlank.
 /// 2. Flushes staged DMA transfer queue to VRAM.
@@ -293,4 +299,25 @@ test "ENG010: engine.drawUi stages UiSprite to shadow OAM bypassing active camer
     try std.testing.expectEqual(@as(u16, 15), shadow_oam[0].attr0 & 0x00FF);
     try std.testing.expectEqual(@as(u16, 25), shadow_oam[0].attr1 & 0x01FF);
     try std.testing.expectEqual(@as(u16, 0), (shadow_oam[0].attr2 >> 10) & 0x03);
+}
+
+test "[ENG011: hideUnusedSprites pushes remaining and unrendered shadow OAM slots offscreen]" {
+    initHardware();
+
+    const test_spr = try StaticSprite.init(physics.Fixed24_8.fromInt(10), physics.Fixed24_8.fromInt(20), 8, 8, .{});
+    drawSprite(&test_spr);
+    try std.testing.expectEqual(@as(usize, 1), sprite_count);
+    try std.testing.expectEqual(@as(u16, 20), shadow_oam[0].attr0 & 0x00FF);
+
+    // Frame 1 ends: hideUnusedSprites() hides slots from sprite_count (1) to TOTAL_SPRITES (128)
+    hideUnusedSprites();
+    try std.testing.expectEqual(@as(u16, 20), shadow_oam[0].attr0 & 0x00FF);
+    try std.testing.expectEqual(@as(u16, 160), shadow_oam[1].attr0);
+
+    // Frame 2 begins: 0 sprites drawn (sprite_count is reset to 0)
+    sprite_count = 0;
+    // Frame 2 ends: hideUnusedSprites() should hide slots from 0 to 128
+    hideUnusedSprites();
+    // shadow_oam[0] must now be pushed offscreen (attr0 == 160)
+    try std.testing.expectEqual(@as(u16, 160), shadow_oam[0].attr0);
 }
