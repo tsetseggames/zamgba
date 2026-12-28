@@ -13,12 +13,26 @@ export var gameHeader linksection(".gba.header") = hal.setupROMHeader(
     0,
 );
 
+const TEXT_WINDOW = engine.TextWindow{
+    .x_tiles = 2,
+    .y_tiles = 11,
+    .width_tiles = 26,
+    .height_tiles = 7,
+};
+
+const LINE_SPACING = 2;
+
 const PAGES = [_][]const u8{
     "ZamGBA Dialogue Engine\nMode 0 TextLayer Demo",
     "Typewriter cadence is active.\nPress A to advance page!",
     "欢迎来到 GBA 世界！\n1bpp font with zero RAM overhead.",
     "The dialogue sequence has finished.\nPress B to restart!",
 };
+
+// Validate at compile time that all dialogue pages strictly fit within window dimensions
+comptime {
+    engine.TextLayer.assertPagesFit(&PAGES, Font, TEXT_WINDOW, LINE_SPACING);
+}
 
 const DialogueDemoGame = struct {
     text_layer: engine.TextLayer,
@@ -42,17 +56,11 @@ const DialogueDemoGame = struct {
         var text_layer = try engine.TextLayer.init(&vram_mgr, .{
             .palette_bank = 0,
             .base_tile = 1,
-            .line_spacing = 2,
-            .window = .{
-                .tile_x = 2,
-                .tile_y = 11,
-                .tile_w = 26,
-                .tile_h = 7,
-            },
+            .line_spacing = LINE_SPACING,
+            .window = TEXT_WINDOW,
         });
 
         text_layer.initWindow();
-        text_layer.clearWindow();
 
         var dialogue_box = engine.DialogueBox.init(.{
             .char_delay_frames = 2,

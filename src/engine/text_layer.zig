@@ -7,6 +7,7 @@ const DialogueBox = dialogue_mod.DialogueBox;
 const DialogueUpdateStatus = dialogue_mod.DialogueUpdateStatus;
 const InputState = @import("input.zig").InputState;
 const font_mod = @import("gfx2d/font.zig");
+const text_layer = @This();
 pub const Glyph = font_mod.Glyph;
 pub const ScreenEntry = tilemap.ScreenEntry;
 pub const Tile4bpp = tilemap.Tile4bpp;
@@ -15,21 +16,21 @@ pub const BgVramError = bg_vram.BgVramError;
 
 /// Bounding rectangle in 8x8 tile units for Mode 0 dynamic text rasterization.
 pub const TextWindow = struct {
-    tile_x: u5 = 2,
-    tile_y: u5 = 15,
-    tile_w: u5 = 26,
-    tile_h: u5 = 4,
+    x_tiles: u5 = 2,
+    y_tiles: u5 = 15,
+    width_tiles: u5 = 26,
+    height_tiles: u5 = 4,
 
     pub inline fn pixelWidth(self: TextWindow) u16 {
-        return @as(u16, self.tile_w) * 8;
+        return @as(u16, self.width_tiles) * 8;
     }
 
     pub inline fn pixelHeight(self: TextWindow) u16 {
-        return @as(u16, self.tile_h) * 8;
+        return @as(u16, self.height_tiles) * 8;
     }
 
     pub inline fn tileCount(self: TextWindow) u16 {
-        return @as(u16, self.tile_w) * @as(u16, self.tile_h);
+        return @as(u16, self.width_tiles) * @as(u16, self.height_tiles);
     }
 };
 
@@ -56,11 +57,61 @@ pub fn validatePages(
     window: TextWindow,
     line_spacing: u8,
 ) PageValidationResult {
-    _ = pages;
-    _ = Font;
-    _ = window;
-    _ = line_spacing;
-    // TDD Red phase: stub returning .ok
+    const max_w = window.pixelWidth();
+    const max_h = window.pixelHeight();
+    const line_h: u16 = if (@hasDecl(Font, "line_height")) Font.line_height else 8;
+    const line_step: u16 = line_h + @as(u16, line_spacing);
+
+    for (pages, 0..) |page, page_idx| {
+        var pen_x: u16 = 0;
+        var pen_y: u16 = 0;
+        var line_idx: usize = 0;
+
+        if (pen_y + line_h > max_h) {
+            return .{
+                .status = .page_height_overflow,
+                .overflow_page = page_idx,
+                .overflow_line = line_idx,
+                .actual_pixels = pen_y + line_h,
+                .limit_pixels = max_h,
+            };
+        }
+
+        const view = std.unicode.Utf8View.init(page) catch continue;
+        var iter = view.iterator();
+        while (iter.nextCodepoint()) |cp| {
+            if (cp == '\n') {
+                line_idx += 1;
+                pen_x = 0;
+                pen_y += line_step;
+                if (pen_y + line_h > max_h) {
+                    return .{
+                        .status = .page_height_overflow,
+                        .overflow_page = page_idx,
+                        .overflow_line = line_idx,
+                        .actual_pixels = pen_y + line_h,
+                        .limit_pixels = max_h,
+                    };
+                }
+                continue;
+            }
+
+            const glyph_raw = Font.getGlyph(cp) orelse continue;
+            const advance_x: u16 = glyph_raw.advance_x;
+
+            if (pen_x + advance_x > max_w) {
+                return .{
+                    .status = .line_width_overflow,
+                    .overflow_page = page_idx,
+                    .overflow_line = line_idx,
+                    .actual_pixels = pen_x + advance_x,
+                    .limit_pixels = max_w,
+                };
+            }
+            pen_x += advance_x;
+        }
+    }
+
     return .{};
 }
 
@@ -147,6 +198,9 @@ pub const TextLayer = struct {
     pen_y: u16 = 0,
     screen_buffer: ?[]u16 = null,
     char_buffer: ?[]u32 = null,
+
+    pub const validatePages = text_layer.validatePages;
+    pub const assertPagesFit = text_layer.assertPagesFit;
 
     pub fn init(manager: ?*BgVramManager, options: TextLayerOptions) BgVramError!TextLayer {
         // 1. Resolve bg_id:
@@ -235,19 +289,21 @@ pub const TextLayer = struct {
         };
     }
 
-    /// Pre-maps Screenblock cells within TextWindow to sequential tile indices starting from base_tile.
+    /// Pre-maps Screenblock cells within TextWindow to sequential tile indices starting from base_tile,
+    /// and clears Charblock pixel buffer.
     pub fn initWindow(self: *TextLayer) void {
-        for (0..self.window.tile_h) |ty| {
-            for (0..self.window.tile_w) |tx| {
-                const tile_idx: u10 = @intCast(self.base_tile + ty * self.window.tile_w + tx);
-                const sx: u5 = @intCast(self.window.tile_x + tx);
-                const sy: u5 = @intCast(self.window.tile_y + ty);
+        for (0..self.window.height_tiles) |ty| {
+            for (0..self.window.width_tiles) |tx| {
+                const tile_idx: u10 = @intCast(self.base_tile + ty * self.window.width_tiles + tx);
+                const sx: u5 = @intCast(self.window.x_tiles + tx);
+                const sy: u5 = @intCast(self.window.y_tiles + ty);
                 self.setScreenEntry(sx, sy, .{
                     .tile_index = tile_idx,
                     .palette_bank = self.palette_bank,
                 });
             }
         }
+        self.clearWindow();
     }
 
     fn setScreenEntry(self: *TextLayer, x: u5, y: u5, entry: ScreenEntry) void {
@@ -261,7 +317,7 @@ pub const TextLayer = struct {
 
     /// Clears 4bpp Charblock tile memory for all tiles inside TextWindow, and resets pen coordinates.
     pub fn clearWindow(self: *TextLayer) void {
-        const tile_count = @as(usize, self.window.tile_w) * @as(usize, self.window.tile_h);
+        const tile_count = @as(usize, self.window.tileCount());
         const start_word = @as(usize, self.base_tile) * 8;
         const total_words = tile_count * 8;
         if (self.char_buffer) |buf| {
@@ -279,13 +335,13 @@ pub const TextLayer = struct {
     }
 
     fn drawSubTilePixel(self: *TextLayer, px: i32, py: i32) void {
-        const max_w_px = @as(i32, self.window.tile_w) * 8;
-        const max_h_px = @as(i32, self.window.tile_h) * 8;
+        const max_w_px = @as(i32, self.window.pixelWidth());
+        const max_h_px = @as(i32, self.window.pixelHeight());
         if (px < 0 or px >= max_w_px or py < 0 or py >= max_h_px) return;
 
         const tile_col = @as(usize, @intCast(px)) / 8;
         const tile_row = @as(usize, @intCast(py)) / 8;
-        const tile_in_window = tile_row * self.window.tile_w + tile_col;
+        const tile_in_window = tile_row * self.window.width_tiles + tile_col;
         const tile_idx = self.base_tile + tile_in_window;
         const pixel_x_in_tile: u5 = @intCast(@as(usize, @intCast(px)) % 8);
         const pixel_y_in_tile = @as(usize, @intCast(py)) % 8;
@@ -324,7 +380,7 @@ pub const TextLayer = struct {
     /// Consumes incremental typewriter status, blitting new glyphs and advancing pen coordinates.
     fn consumeStatus(self: *TextLayer, status: DialogueUpdateStatus, comptime Font: type) void {
         if (status.new_char.len == 0) return;
-        const max_w: u16 = @as(u16, self.window.tile_w) * 8;
+        const max_w: u16 = self.window.pixelWidth();
         const default_line_h: u16 = if (@hasDecl(Font, "line_height")) Font.line_height else 8;
         const view = std.unicode.Utf8View.init(status.new_char) catch return;
         var iter = view.iterator();
@@ -430,10 +486,10 @@ test "[TXT007: initWindow maps screenblock entries to sequential Charblock tile 
         .base_tile = 64,
         .palette_bank = 3,
         .window = .{
-            .tile_x = 2,
-            .tile_y = 4,
-            .tile_w = 4,
-            .tile_h = 2,
+            .x_tiles = 2,
+            .y_tiles = 4,
+            .width_tiles = 4,
+            .height_tiles = 2,
         },
     });
 
@@ -462,10 +518,10 @@ test "[TXT008: bltGlyph soft-rasterizes 1bpp glyph across 8x8 tile boundaries in
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
-            .tile_x = 0,
-            .tile_y = 0,
-            .tile_w = 4,
-            .tile_h = 2,
+            .x_tiles = 0,
+            .y_tiles = 0,
+            .width_tiles = 4,
+            .height_tiles = 2,
         },
     });
 
@@ -501,10 +557,10 @@ test "[TXT009: consumeStatus reactively advances pen, wraps lines, and blits gly
         .line_spacing = 2,
         .mock_char_buffer = &mock_char,
         .window = .{
-            .tile_x = 0,
-            .tile_y = 0,
-            .tile_w = 2, // width = 16 pixels
-            .tile_h = 4, // height = 32 pixels
+            .x_tiles = 0,
+            .y_tiles = 0,
+            .width_tiles = 2, // width = 16 pixels
+            .height_tiles = 4, // height = 32 pixels
         },
     });
 
@@ -543,10 +599,10 @@ test "[TXT010: stepDialogue integrates DialogueBox edge-triggered ticks and upda
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
-            .tile_x = 0,
-            .tile_y = 0,
-            .tile_w = 4,
-            .tile_h = 2,
+            .x_tiles = 0,
+            .y_tiles = 0,
+            .width_tiles = 4,
+            .height_tiles = 2,
         },
     });
 
@@ -585,10 +641,10 @@ test "[TXT011: full dialogue game loop lifecycle stepping multiple pages to comp
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
-            .tile_x = 0,
-            .tile_y = 0,
-            .tile_w = 4,
-            .tile_h = 2,
+            .x_tiles = 0,
+            .y_tiles = 0,
+            .width_tiles = 4,
+            .height_tiles = 2,
         },
     });
 
@@ -664,10 +720,10 @@ test "[TXT012: explicit newline character resets pen_x and advances pen_y]" {
         .line_spacing = 3,
         .mock_char_buffer = &mock_char,
         .window = .{
-            .tile_x = 0,
-            .tile_y = 0,
-            .tile_w = 10,
-            .tile_h = 4,
+            .x_tiles = 0,
+            .y_tiles = 0,
+            .width_tiles = 10,
+            .height_tiles = 4,
         },
     });
 
@@ -705,7 +761,7 @@ test "[TXT013: automated BgVramManager CBB/SBB/BgId allocation for TextLayer]" {
     const layer1 = try TextLayer.init(&mgr, .{
         .mock_screen_buffer = &mock_screen,
         .mock_char_buffer = &mock_char,
-        .window = .{ .tile_w = 4, .tile_h = 2 },
+        .window = .{ .width_tiles = 4, .height_tiles = 2 },
     });
 
     try std.testing.expectEqual(hal.display.BgId.bg0, layer1.bg_id);
@@ -731,7 +787,7 @@ test "[TXT013: automated BgVramManager CBB/SBB/BgId allocation for TextLayer]" {
     const layer2 = try TextLayer.init(&mgr, .{
         .mock_screen_buffer = &mock_screen2,
         .mock_char_buffer = &mock_char2,
-        .window = .{ .tile_w = 4, .tile_h = 2 },
+        .window = .{ .width_tiles = 4, .height_tiles = 2 },
     });
 
     try std.testing.expectEqual(hal.display.BgId.bg1, layer2.bg_id);
@@ -813,7 +869,7 @@ test "[TXT015: validatePages and assertPagesFit compile-time bounds validation]"
     // Line height: 8, line_spacing: 2 => step = 10px.
     // Max width: 32px (at most 4 chars of 8px width).
     // Max height: 24px (Line 0: 0..8, Line 1: 10..18 <= 24; Line 2: 20..28 > 24 => at most 2 lines).
-    const window = TextWindow{ .tile_w = 4, .tile_h = 3 };
+    const window = TextWindow{ .width_tiles = 4, .height_tiles = 3 };
 
     // Case 1: Valid pages
     const valid_pages = [_][]const u8{

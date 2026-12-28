@@ -40,6 +40,11 @@ pub const DialogueUpdateStatus = dialogue.DialogueUpdateStatus;
 pub const text_layer = @import("text_layer.zig");
 pub const TextLayer = text_layer.TextLayer;
 pub const TextLayerOptions = text_layer.TextLayerOptions;
+pub const TextWindow = text_layer.TextWindow;
+pub const PageFitStatus = text_layer.PageFitStatus;
+pub const PageValidationResult = text_layer.PageValidationResult;
+pub const validatePages = text_layer.validatePages;
+pub const assertPagesFit = text_layer.assertPagesFit;
 
 pub const camera = @import("camera.zig");
 pub const Camera2D = camera.Camera2D;
@@ -228,6 +233,7 @@ test {
     _ = gfx2d;
     _ = log;
     _ = dialogue;
+    _ = text_layer;
 }
 
 test "ENG001: Engine singleton initHardware and drawSprite staging" {

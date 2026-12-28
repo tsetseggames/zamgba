@@ -145,10 +145,10 @@ Zamgba exclusively standardizes on a **single unified text output paradigm**:
 
 ```zig
 pub const TextWindow = struct {
-    tile_x: u5 = 2,
-    tile_y: u5 = 15,
-    tile_w: u5 = 26,
-    tile_h: u5 = 4,
+    x_tiles: u5 = 2,
+    y_tiles: u5 = 15,
+    width_tiles: u5 = 26,
+    height_tiles: u5 = 4,
 };
 
 pub const TextLayerOptions = struct {
@@ -184,6 +184,43 @@ pub const TextLayerOptions = struct {
   - If `status.new_char.len > 0`: decodes the UTF-8 codepoint, looks up the glyph from `Font`, soft-rasterizes it into the dynamic tile buffer at `(pen_x, pen_y)`, and advances `pen_x += glyph.advance_x`. If `pen_x + glyph.advance_x > max_width_pixels`, wraps to next line `(0, pen_y + line_height + line_spacing)`.
 - `stepDialogue(self: *TextLayer, dialogue: *DialogueBox, input: ?*const InputState, comptime Font: type) DialogueUpdateStatus`:
   Convenience helper ticking the dialogue box and consuming its returned status in a single call.
+
+### 3.4 Dialogue Bounds Validation (Compile-time & Runtime)
+
+To prevent visual truncation and text spilling outside the designated dialogue box area on hardware, `TextLayer` provides a two-tier validation system for page bounds:
+
+```zig
+pub const PageFitStatus = enum {
+    ok,
+    line_width_overflow,
+    page_height_overflow,
+};
+
+pub const PageValidationResult = struct {
+    status: PageFitStatus = .ok,
+    overflow_page: usize = 0,
+    overflow_line: usize = 0,
+    actual_pixels: u32 = 0,
+    limit_pixels: u32 = 0,
+};
+```
+
+1. **`validatePages(pages, comptime Font, window, line_spacing) PageValidationResult`**:
+   - Iterates through all pages, calculating line widths and total vertical height based on glyph metrics, explicit newlines (`\n`), and line spacing.
+   - Usable at both compile-time (`comptime`) and runtime (e.g., dynamic dialogue validation or tool authoring).
+   - Detects two failure modes:
+     - `line_width_overflow`: A line exceeds `window.pixelWidth()`.
+     - `page_height_overflow`: Total vertical line count exceeds `window.pixelHeight()`.
+
+2. **`assertPagesFit(pages, comptime Font, window, line_spacing) void`**:
+   - Zero-overhead compile-time assertion intended for hardcoded dialogue arrays (`PAGES`).
+   - Invokes `@compileError` with descriptive page number, line number, pixel measurements, and limit if an overflow occurs, stopping ROM generation before deployment.
+
+```zig
+comptime {
+    engine.TextLayer.assertPagesFit(&PAGES, Font, TEXT_WINDOW, LINE_SPACING);
+}
+```
 
 ---
 
@@ -233,6 +270,7 @@ The following items are identified for resolution during implementation and post
   - [x] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`) with automated `BgVramManager` integration and `manual_placement` override.
   - [x] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
   - [x] Tile upload via VBlank DMA or direct buffer write.
+  - [x] Two-tier compile-time and runtime text bounds validation (`assertPagesFit`, `validatePages`).
 - [x] **Font API Placement Decision**:
   - [x] Retained context-based bitmap font APIs (`drawGlyph`, `drawText`) in `engine/gfx2d/font.zig` alongside line rasterization algorithms (`gfx2d/line.zig`), while Mode 0 `TextLayer` provides the dedicated tile-based typography engine.
 - [x] **Interactive Demo ROM (`demo/engine/dialogue_demo.zig`)**:
