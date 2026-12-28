@@ -34,9 +34,32 @@ comptime {
     engine.TextLayer.assertPagesFit(&PAGES, Font, TEXT_WINDOW, LINE_SPACING);
 }
 
+const CURSOR_TILE_INDEX: u16 = 0;
+const CURSOR_X: i32 = 214;
+const CURSOR_Y: i32 = 134;
+
+// 8x8 4bpp tile data for downward-pointing prompt cursor (▼)
+// Row 0: . . . . . . . . (blank)
+// Row 1: . 1 1 1 1 1 1 . (6px wide top base)
+// Row 2: . . 1 1 1 1 . . (4px wide middle)
+// Row 3: . . . 1 1 . . . (2px wide tip)
+// Rows 4-7: . . . . . . . . (blank)
+const TRIANGLE_TILE = [8]u32{
+    0x00000000,
+    0x01111110,
+    0x00111100,
+    0x00011000,
+    0x00000000,
+    0x00000000,
+    0x00000000,
+    0x00000000,
+};
+
 const DialogueDemoGame = struct {
     text_layer: engine.TextLayer,
     dialogue_box: engine.DialogueBox,
+    cursor_sprite: engine.StaticSprite,
+    blink_timer: u8 = 0,
     input: engine.input.InputState = .{},
 
     pub fn init() !DialogueDemoGame {
@@ -45,6 +68,29 @@ const DialogueDemoGame = struct {
         // Color 1: Crisp white text foreground (0x7FFF)
         hal.MemorySections.PALRAM[0] = 0x18C6;
         hal.MemorySections.PALRAM[1] = 0x7FFF;
+
+        // Set up OBJ palette:
+        // Bank 0, Color 1: Crisp white prompt cursor foreground (0x7FFF)
+        hal.MemorySections.OBJ_PALRAM[1] = 0x7FFF;
+
+        // Upload 8x8 4bpp downward triangle cursor tile to OBJ VRAM
+        const obj_vram32: [*]volatile u32 = @ptrCast(@alignCast(hal.MemorySections.OBJ_VRAM));
+        for (TRIANGLE_TILE, 0..) |word, i| {
+            obj_vram32[CURSOR_TILE_INDEX * 8 + i] = word;
+        }
+
+        // Initialize static sprite for the prompt cursor
+        const cursor_sprite = try engine.StaticSprite.init(
+            engine.physics.Fixed24_8.fromInt(CURSOR_X),
+            engine.physics.Fixed24_8.fromInt(CURSOR_Y),
+            8,
+            8,
+            .{
+                .tile_index = CURSOR_TILE_INDEX,
+                .palette_bank = 0,
+                .priority = 0,
+            },
+        );
 
         // Reset VRAM allocations and clear BG VRAM hardware memory
         var vram_mgr = engine.BgVramManager.init();
@@ -73,6 +119,7 @@ const DialogueDemoGame = struct {
         return .{
             .text_layer = text_layer,
             .dialogue_box = dialogue_box,
+            .cursor_sprite = cursor_sprite,
         };
     }
 
@@ -80,6 +127,17 @@ const DialogueDemoGame = struct {
         self.input.update();
 
         _ = self.text_layer.stepDialogue(&self.dialogue_box, &self.input, Font);
+
+        // Display prompt cursor when dialogue is waiting for user confirmation to advance
+        if (self.dialogue_box.isWaitingPrompt()) {
+            self.blink_timer +%= 1;
+            // Blink cursor: visible for 16 frames, hidden for 16 frames
+            if ((self.blink_timer & 16) == 0) {
+                engine.drawUi(engine.uiSprite(&self.cursor_sprite));
+            }
+        } else {
+            self.blink_timer = 0;
+        }
 
         // Restart dialogue sequence on B press when dialogue is finished
         if (self.dialogue_box.isFinished() and self.input.isJustPressed(.B)) {
