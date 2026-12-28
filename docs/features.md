@@ -12,7 +12,7 @@ The Zamgba SDK provides high-level APIs for 2D games on the Game Boy Advance. It
 
 ---
 
-## 2. Completed Milestones (v0.1.0 – v0.3.2)
+## 2. Completed Milestones (v0.1.0 – v0.4.0)
 
 ### Version 0.1.0: Core HAL & Kinematics
 - [x] Responsive gamepad input polling (`hal.input.isPressed`)
@@ -46,6 +46,22 @@ The Zamgba SDK provides high-level APIs for 2D games on the Game Boy Advance. It
 - [x] Zero-magic `TileMapLayer.init` API abstracting hardware memory layout and preventing allocation conflicts
 - [x] Display forced blanking (`setForcedBlank` / `DCNT_FB`) and safe VRAM wiping preventing screen tearing during transitions
 - [x] Interactive multi-level transition demo ROM (`level_reload.gba`)
+
+### Version 0.4.0: UI, HUD, Typography & Dialogue System
+- [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
+- [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
+- [x] Bitmap font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
+- [x] Pure dialogue state machine (`DialogueBox`: typewriter reveal cadence, fast-forward, pagination, non-blocking input edge polling)
+- [x] Mode 0 background text layer (`TextLayer`: 1bpp-to-4bpp CharBlock tile expansion, automated `BgVramManager` allocation with `manual_placement` override)
+- [x] Decoupled Background VRAM manager (`BgVramManager` in `bg_vram.zig`) unified across `TileMapLayer` and `TextLayer`
+- [x] Compile-time text fitting validation (`TextLayer.assertPagesFit`) guarding against line pixel width and page vertical line overflow
+- [x] Flashing prompt cursor sprite indicator (`▼`) with edge-triggered confirmation in `dialogue_demo`
+- [x] Mode 0 vs. Bitmap font API demarcation: generic context-based font rasterization retained in `gfx2d/font.zig` for Mode 3/5, while Mode 0 typography uses `TextLayer`
+- [x] Gamepad input edge detection (`input.isJustPressed()`, `input.isJustReleased()`) for menus and dialogues
+- [x] Automated dynamic palette bank allocation (`PaletteAllocator`) with deduplication and 8-bpp reservation
+- [x] Automated static sprite VRAM slot allocation using Buddy allocator (`AnimatedSprite` in `.static` mode)
+- [x] Interactive Demo ROMs: `hud_tilemap.gba`, `hud_sprite.gba`, `font_demo.gba`, `dialogue_demo.gba`
+- [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 
 ---
 

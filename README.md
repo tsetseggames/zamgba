@@ -343,7 +343,7 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] PNG and palette conversion CLI tool (`zurag`)
   - [x] Dynamic VRAM allocator (`VramAllocator`) and VBlank DMA queue (`DmaQueue`)
   - [x] High-performance streaming sprite animations (`sprite_animation_streaming.gba`)
-- **Version 0.3.1** (Current): *TileMaps, 2D Camera, & LDtk Pipeline*
+- **Version 0.3.0** (2026-09-20): *TileMaps, 2D Camera, & LDtk Pipeline*
   - [x] Mode 0 background TileMap engine (`ScreenEntry`, `TileSet`, `TileMapLayer`)
   - [x] Multi-layer parallax background scrolling (`parallax_scroll.gba`)
   - [x] 2D Camera system (`Camera2D`, smooth lerp, deadzone, screen shake, frustum culling)
@@ -352,14 +352,14 @@ Comprehensive architectural documents and guides are available in the [`docs/`](
   - [x] True-color bitmap modes (Mode 3, 4, 5)
   - [x] mGBA debug register console logging and bare-metal panic handler
   - [x] Enforced 4-byte alignment for BIOS `irqHandler` preventing ARM-mode rotation crash ([#39](https://github.com/tsetseggames/zamgba/issues/39))
-- **Version 0.3.1** (Current): Upgrade to [Zig](https://ziglang.org) **0.17.0** 
+- **Version 0.3.1** (2026-09-21): Upgrade to [Zig](https://ziglang.org) **0.17.0** 
   - [x] Upgraded compiler toolchain to [Zig](https://ziglang.org) **0.17.0**
-- **Version 0.3.2** (Current): *Automated VRAM Management & Level Transition Pipeline*
+- **Version 0.3.2** (2026-09-22): *Automated VRAM Management & Level Transition Pipeline*
   - [x] Automated Background VRAM layout manager (`BgVramManager`) with automatic CBB/SBB packing and tileset deduplication ([#43](https://github.com/tsetseggames/zamgba/issues/43))
   - [x] Zero-magic `TileMapLayer.init` API abstracting hardware memory layout and preventing allocation conflicts
   - [x] Display forced blanking (`DCNT_FB`) and safe VRAM wiping preventing screen tearing during level transitions
   - [x] Interactive multi-level transition demo ROM (`level_reload.gba`) demonstrating clean VRAM teardown and reloading
-- **Version 0.4.0**: *UI/HUD, Typography, & Dialogue System*
+- **Version 0.4.0** (Current): *UI/HUD, Typography, & Dialogue System*
   - [x] Screen-space UI/HUD sprite rendering (`engine.drawUi`) bypassing camera translation and frustum culling
   - [x] 2-bit sprite rendering priority control (`priority: u2` in OAM Attr2) & TileMap background layer depth priority
   - [x] Bitmap Font typography & 1bpp glyph rendering pipeline (`useg text-scan`, bilingual font subsets, auto word wrap)
