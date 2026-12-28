@@ -139,8 +139,10 @@ const DialogueDemoGame = struct {
             self.blink_timer = 0;
         }
 
-        // Restart dialogue sequence on B press when dialogue is finished
-        if (self.dialogue_box.isFinished() and self.input.isJustPressed(.B)) {
+        // Restart dialogue sequence on B press when dialogue has reached the end or finished
+        const is_at_end = self.dialogue_box.isFinished() or
+            (self.dialogue_box.isWaitingPrompt() and self.dialogue_box.isLastPage());
+        if (is_at_end and self.input.isJustPressed(.B)) {
             self.dialogue_box.start(&PAGES);
         }
     }

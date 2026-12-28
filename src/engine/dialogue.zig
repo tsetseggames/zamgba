@@ -224,8 +224,8 @@ pub const DialogueBox = struct {
     }
 
     pub fn isLastPage(self: *const DialogueBox) bool {
-        _ = self;
-        return false;
+        if (self.pages.len == 0) return false;
+        return self.current_page_idx + 1 >= self.pages.len;
     }
 };
 

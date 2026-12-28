@@ -122,6 +122,7 @@ pub const DialogueBoxConfig = struct {
   - `isOpen() bool`: Returns `true` if state is `typing` or `waiting_prompt`.
   - `isTyping() bool`: Returns `true` while text is actively revealing.
   - `isWaitingPrompt() bool`: Returns `true` when a page is fully revealed and awaiting confirmation.
+  - `isLastPage() bool`: Returns `true` if currently displaying the final page of the sequence.
   - `isFinished() bool`: Returns `true` when the sequence is completed or dismissed.
   - `isJustFinished() bool`: Returns `true` only on the frame the dialogue completed or was dismissed.
   - `isIdle() bool`: Returns `true` when not active.
