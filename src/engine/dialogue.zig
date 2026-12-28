@@ -222,6 +222,11 @@ pub const DialogueBox = struct {
     pub fn isIdle(self: *const DialogueBox) bool {
         return self.state == .idle;
     }
+
+    pub fn isLastPage(self: *const DialogueBox) bool {
+        _ = self;
+        return false;
+    }
 };
 
 // ============================================================================
@@ -422,4 +427,37 @@ test "[DLG007: explicit dismiss method immediately closes dialogue without input
     try std.testing.expect(box.isFinished());
     try std.testing.expect(!box.isOpen());
     try std.testing.expect(box.isJustFinished());
+}
+
+test "[DLG008: isLastPage query returns true only on the final page of dialogue sequence]" {
+    var box = DialogueBox.init(.{
+        .char_delay_frames = 1,
+        .confirm_key = .A,
+    });
+
+    try std.testing.expect(!box.isLastPage());
+
+    const pages = [_][]const u8{
+        "First Page",
+        "Second Page",
+    };
+    box.start(&pages);
+
+    // On page 0: not last page
+    try std.testing.expect(!box.isLastPage());
+
+    var input = InputState{};
+    // Fast forward page 0 to waiting_prompt
+    input.updateWithRaw(@backingInt(Key.A));
+    _ = box.update(&input);
+    try std.testing.expect(!box.isLastPage());
+
+    // Advance to page 1
+    input.updateWithRaw(0);
+    _ = box.update(&input);
+    input.updateWithRaw(@backingInt(Key.A));
+    _ = box.update(&input);
+
+    // On page 1 (last page): isLastPage must be true
+    try std.testing.expect(box.isLastPage());
 }
