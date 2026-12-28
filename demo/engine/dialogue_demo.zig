@@ -128,8 +128,9 @@ const DialogueDemoGame = struct {
 
         _ = self.text_layer.stepDialogue(&self.dialogue_box, &self.input, Font);
 
-        // Display prompt cursor when dialogue is waiting for user confirmation to advance
-        if (self.dialogue_box.isWaitingPrompt()) {
+        // Display prompt cursor when dialogue is waiting for user confirmation or finished
+        const show_cursor = self.dialogue_box.isWaitingPrompt() or self.dialogue_box.isFinished();
+        if (show_cursor) {
             self.blink_timer +%= 1;
             // Blink cursor: visible for 16 frames, hidden for 16 frames
             if ((self.blink_timer & 16) == 0) {

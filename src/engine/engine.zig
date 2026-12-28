@@ -107,20 +107,26 @@ pub fn isForcedBlank() bool {
 /// Hides all unused sprite slots offscreen in shadow OAM.
 /// Pushes all unrendered shadow OAM slots offscreen (attr0 = 160).
 pub fn hideUnusedSprites() void {
-    // Stub for TDD Red
+    for (shadow_oam[sprite_count..]) |*obj| {
+        obj.attr0 = 160;
+    }
 }
 
 /// Completes the frame lifecycle:
 /// 1. Waits for VBlank.
 /// 2. Flushes staged DMA transfer queue to VRAM.
-/// 3. Flushes staged shadow OAM to GBA hardware OAM.
-/// 4. Resets dynamic frame sprite counter.
+/// 3. Hides any unused shadow OAM slots offscreen.
+/// 4. Flushes staged shadow OAM to GBA hardware OAM.
+/// 5. Resets dynamic frame sprite counter.
 pub fn nextFrame() void {
     // Wait for VBlank
     hal.waitForVBlank();
 
     // Flush DMA transfers to VRAM during VBlank
     dma_queue.global_queue.flush();
+
+    // Park any unrendered shadow OAM slots offscreen before hardware flush
+    hideUnusedSprites();
 
     // Flush shadow memory to hardware
     const hw_oam = @as([*]volatile hal.oam.ObjAttr, @ptrCast(@alignCast(hal.MemorySections.OAM)));
