@@ -87,9 +87,11 @@ The goal of v0.4.0 is to give developers all necessary tools to produce polished
   - Type-Safe Code Generation: Generates `src/gen/texts.zig` with strongly-typed `Language` and `TextKey` enums, providing compile-time key validation and $O(1)$ zero-RAM localized string lookup.
 - **Dialogue Text Box Engine**:
   - [x] Pure model architecture (`DialogueBox`): Zero drawing logic, pure state machine managing typewriter reveal cadence, fast-forwarding, pagination, incremental `DialogueUpdateStatus` stream, and multi-key input polling (`isJustFinished`).
-  - [x] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with hardware `.bg_id` and `.priority` controls.
-  - [x] Text formatting controls: line breaks, automatic word wrapping, pagination, and multi-page sequences.
-  - [x] Flashing prompt indicators and clean non-blocking edge polling without function pointers/callbacks.
+  - [x] Screen-space Mode 0 typography (`TextLayer`): Dedicated background layer expanding 1bpp font glyphs into 4bpp CharBlock tiles with automated `BgVramManager` allocation and `manual_placement` override.
+  - [x] Decoupled Background VRAM manager (`BgVramManager` in `bg_vram.zig`): Shared resource allocator avoiding circular dependencies between `tilemap` and `text_layer`.
+  - [x] Compile-time text overflow validation (`TextLayer.assertPagesFit`): Zero-runtime-cost verification ensuring all pages fit horizontally (pixel width) and vertically (window line capacity).
+  - [x] Text formatting controls: line breaks, automatic character wrap, pagination, and multi-page sequences.
+  - [x] Flashing prompt indicators (`▼` cursor sprite) and clean non-blocking edge polling without function pointers/callbacks.
 - **Demos**: `demo/engine/font_demo.zig`, `demo/engine/dialogue_demo.zig`.
 
 ### 3.4 Gamepad Input Edge Detection
