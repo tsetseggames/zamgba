@@ -147,24 +147,32 @@ Zamgba exclusively standardizes on a **single unified text output paradigm**:
 pub const TextWindow = struct {
     tile_x: u5 = 2,
     tile_y: u5 = 15,
-    tile_w: u5 = 28,
+    tile_w: u5 = 26,
     tile_h: u5 = 4,
 };
 
 pub const TextLayerOptions = struct {
-    bg_id: BgId = .bg0,
-    priority: u2 = 0,
-    charblock: u2 = 0,
-    screenblock: u5 = 28,
+    bg_id: ?BgId = null,
+    priority: ?u2 = null,
     palette_bank: u4 = 0,
     base_tile: u10 = 0,
-    window: TextWindow = .{},
     line_spacing: u8 = 2,
+    window: TextWindow = .{},
+    manual_placement: ?struct {
+        charblock: u2,
+        screenblock: u5,
+    } = null,
+    /// Optional mock buffers for unit tests on host machines.
+    mock_screen_buffer: ?[]u16 = null,
+    mock_char_buffer: ?[]u32 = null,
 };
 ```
 
-- **`bg_id`**: Configures the hardware background generator (`REG_BG0CNT` through `REG_BG3CNT`).
-- **`priority`**: PPU priority bits (`0` = top/foreground, `3` = bottom/background).
+- **Unified VRAM Allocation**: Consistent with `TileMapLayer`, initializing `TextLayer` accepts an optional `*BgVramManager` (`TextLayer.init(manager: ?*BgVramManager, options: TextLayerOptions)`).
+  - When `manager != null`, it automatically allocates an available hardware background channel (`BgId`), Charblock (`0..3`), and Screenblock (`0..31`), avoiding overlap with other layers.
+  - Specifying `manual_placement` overrides automatic allocation while validating that the requested Charblock and Screenblock do not collide with existing allocations.
+- **`bg_id`**: Configures the hardware background generator (`REG_BG0CNT` through `REG_BG3CNT`). When `null`, automatically allocated by `BgVramManager`.
+- **`priority`**: PPU priority bits (`0` = top/foreground, `3` = bottom/background). Defaults to the layer ID order when `null`.
 - **`window`**: Defines the rectangular tile region on the screen for text display.
 - **`base_tile`**: The starting tile offset inside the Charblock reserved for the dynamic tile buffer.
 
@@ -222,7 +230,7 @@ The following items are identified for resolution during implementation and post
   - [x] Incremental frame streaming via `DialogueUpdateStatus` (`new_char`, `page_completed`, `dialogue_finished`).
   - [x] Full unit test coverage (`test/unittest.zig` / `[DLG001]`–`[DLG007]`).
 - [x] **Mode 0 `TextLayer` (`src/engine/text_layer.zig`)**:
-  - [x] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`).
+  - [x] Hardware background allocation (`bg_id`, `priority`, `charblock`, `screenblock`) with automated `BgVramManager` integration and `manual_placement` override.
   - [x] 1bpp glyph to 4bpp CharBlock tile dynamic expansion.
   - [x] Tile upload via VBlank DMA or direct buffer write.
 - [x] **Font API Placement Decision**:

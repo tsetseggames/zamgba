@@ -1,14 +1,17 @@
 const std = @import("std");
 const hal = @import("zamgba-hal");
 const tilemap = @import("tilemap.zig");
+const bg_vram = @import("bg_vram.zig");
 const dialogue_mod = @import("dialogue.zig");
 const DialogueBox = dialogue_mod.DialogueBox;
 const DialogueUpdateStatus = dialogue_mod.DialogueUpdateStatus;
 const InputState = @import("input.zig").InputState;
 const font_mod = @import("gfx2d/font.zig");
 pub const Glyph = font_mod.Glyph;
-const ScreenEntry = tilemap.ScreenEntry;
-const Tile4bpp = tilemap.Tile4bpp;
+pub const ScreenEntry = tilemap.ScreenEntry;
+pub const Tile4bpp = tilemap.Tile4bpp;
+pub const BgVramManager = bg_vram.BgVramManager;
+pub const BgVramError = bg_vram.BgVramError;
 
 /// Bounding rectangle in 8x8 tile units for Mode 0 dynamic text rasterization.
 pub const TextWindow = struct {
@@ -31,18 +34,20 @@ pub const TextWindow = struct {
 };
 
 /// Configuration options for Mode 0 background text layer.
+/// Configuration options for Mode 0 TextLayer allocation and formatting.
 pub const TextLayerOptions = struct {
-    bg_id: hal.display.BgId = .bg0,
-    priority: u2 = 0,
-    charblock: u2 = 0,
-    screenblock: u5 = 28,
+    bg_id: ?hal.display.BgId = null,
+    priority: ?u2 = null,
     palette_bank: u4 = 0,
     base_tile: u10 = 0,
     line_spacing: u8 = 2,
     window: TextWindow = .{},
-    /// Optional mock screenbuffer (1024 u16 entries) for testing on host without hardware MMIO.
+    manual_placement: ?struct {
+        charblock: u2,
+        screenblock: u5,
+    } = null,
+    /// Optional mock buffers for unit tests on host machines.
     mock_screen_buffer: ?[]u16 = null,
-    /// Optional mock charbuffer (words) for testing tile expansion.
     mock_char_buffer: ?[]u32 = null,
 };
 
@@ -75,7 +80,10 @@ pub fn expandGlyphToTile(bitmap: []const u8, fg_color: u4) Tile4bpp {
 
 /// Mode 0 hardware text rendering layer managing screenblock entries and dynamic tile expansion.
 pub const TextLayer = struct {
-    options: TextLayerOptions,
+    bg_id: hal.display.BgId = .bg0,
+    charblock: u2 = 0,
+    screenblock: u5 = 0,
+    priority: u2 = 0,
     palette_bank: u4,
     base_tile: u10,
     line_spacing: u8,
@@ -85,9 +93,84 @@ pub const TextLayer = struct {
     screen_buffer: ?[]u16 = null,
     char_buffer: ?[]u32 = null,
 
-    pub fn init(options: TextLayerOptions) TextLayer {
-        const layer = TextLayer{
-            .options = options,
+    pub fn init(manager: ?*BgVramManager, options: TextLayerOptions) BgVramError!TextLayer {
+        // 1. Resolve bg_id:
+        const bg_id: hal.display.BgId = if (manager) |mgr| blk: {
+            if (options.bg_id) |id| {
+                try mgr.claimBgId(id);
+                break :blk id;
+            } else {
+                break :blk try mgr.allocateBgId();
+            }
+        } else (options.bg_id orelse .bg0);
+
+        // 2. Resolve CBB and SBB:
+        var cbb: u2 = undefined;
+        var sbb: u5 = undefined;
+
+        if (options.manual_placement) |manual| {
+            if (@as(u6, manual.screenblock) + 1 > 32) return error.Conflict;
+
+            if (manager) |mgr| {
+                // Check if SBB is already occupied by a screenblock map
+                if (mgr.sbb_map_occupied[manual.screenblock]) return error.Conflict;
+
+                // Check if SBB's underlying CBB is occupied by another layer
+                const cbb_of_sbb: u2 = @intCast(manual.screenblock / 8);
+                if (mgr.cbb_occupied[cbb_of_sbb] and cbb_of_sbb != manual.charblock) {
+                    return error.Conflict;
+                }
+
+                // TextLayer requires exclusive CBB
+                if (mgr.cbb_occupied[manual.charblock]) return error.Conflict;
+
+                // Check if any SBB inside manual.charblock is used by another layer's mapped SBB
+                for (0..8) |s| {
+                    const check_sbb = @as(usize, manual.charblock) * 8 + s;
+                    if (mgr.sbb_map_occupied[check_sbb] and check_sbb != manual.screenblock) {
+                        return error.Conflict;
+                    }
+                }
+
+                try mgr.markCharblockOccupied(manual.charblock, null);
+                try mgr.markScreenblocksOccupied(manual.screenblock, 1);
+            }
+            cbb = manual.charblock;
+            sbb = manual.screenblock;
+        } else {
+            if (manager) |mgr| {
+                cbb = try mgr.allocateCharblock();
+                sbb = try mgr.allocateScreenblocks(.size_32x32);
+            } else {
+                if (options.mock_screen_buffer != null or options.mock_char_buffer != null) {
+                    cbb = 0;
+                    sbb = 0;
+                } else {
+                    return error.OutOfScreenblocks;
+                }
+            }
+        }
+
+        const priority = options.priority orelse @as(u2, @intCast(@backingInt(bg_id)));
+
+        // Hardware setup (GBA hardware target only)
+        if (hal.specs.is_gba_target) {
+            hal.display.setBgControl(bg_id, .{
+                .priority = priority,
+                .charblock = cbb,
+                .screenblock = sbb,
+                .is_8bpp = false,
+                .size = .size_32x32,
+            });
+            hal.display.enableBgLayer(bg_id);
+            hal.display.writeRegister();
+        }
+
+        return TextLayer{
+            .bg_id = bg_id,
+            .charblock = cbb,
+            .screenblock = sbb,
+            .priority = priority,
             .palette_bank = options.palette_bank,
             .base_tile = options.base_tile,
             .line_spacing = options.line_spacing,
@@ -95,20 +178,6 @@ pub const TextLayer = struct {
             .screen_buffer = options.mock_screen_buffer,
             .char_buffer = options.mock_char_buffer,
         };
-
-        if (hal.specs.is_gba_target) {
-            hal.display.setBgControl(options.bg_id, .{
-                .priority = options.priority,
-                .charblock = options.charblock,
-                .screenblock = options.screenblock,
-                .is_8bpp = false,
-                .size = .size_32x32,
-            });
-            hal.display.enableBgLayer(options.bg_id);
-            hal.display.writeRegister();
-        }
-
-        return layer;
     }
 
     /// Pre-maps Screenblock cells within TextWindow to sequential tile indices starting from base_tile.
@@ -131,7 +200,7 @@ pub const TextLayer = struct {
         if (self.screen_buffer) |buf| {
             buf[idx] = entry.raw();
         } else if (hal.specs.is_gba_target) {
-            hal.display.getScreenblockPtr(self.options.screenblock)[idx] = entry.raw();
+            hal.display.getScreenblockPtr(self.screenblock)[idx] = entry.raw();
         }
     }
 
@@ -145,7 +214,7 @@ pub const TextLayer = struct {
                 @memset(buf[start_word .. start_word + total_words], 0);
             }
         } else if (hal.specs.is_gba_target) {
-            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.options.charblock)));
+            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.charblock)));
             for (0..total_words) |i| {
                 ptr[start_word + i] = 0;
             }
@@ -171,7 +240,7 @@ pub const TextLayer = struct {
         if (self.char_buffer) |buf| {
             if (word_idx < buf.len) buf[word_idx] |= pixel_mask;
         } else if (hal.specs.is_gba_target) {
-            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.options.charblock)));
+            const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.charblock)));
             ptr[word_idx] |= pixel_mask;
         }
     }
@@ -301,7 +370,7 @@ test "[TXT002: expand 8x8 1bpp glyph bitmap into Tile4bpp array]" {
 
 test "[TXT007: initWindow maps screenblock entries to sequential Charblock tile indices]" {
     var mock_screen: [1024]u16 = std.mem.zeroes([1024]u16);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .mock_screen_buffer = &mock_screen,
         .base_tile = 64,
         .palette_bank = 3,
@@ -334,7 +403,7 @@ test "[TXT007: initWindow maps screenblock entries to sequential Charblock tile 
 test "[TXT008: bltGlyph soft-rasterizes 1bpp glyph across 8x8 tile boundaries into 4bpp Charblock]" {
     // 8 tiles allocated in window: 4x2 tiles = 8 tiles * 8 words per tile = 64 words
     var mock_char: [512]u32 = std.mem.zeroes([512]u32);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
@@ -372,7 +441,7 @@ test "[TXT008: bltGlyph soft-rasterizes 1bpp glyph across 8x8 tile boundaries in
 
 test "[TXT009: consumeStatus reactively advances pen, wraps lines, and blits glyphs from DialogueUpdateStatus]" {
     var mock_char: [512]u32 = std.mem.zeroes([512]u32);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .base_tile = 0,
         .line_spacing = 2,
         .mock_char_buffer = &mock_char,
@@ -415,7 +484,7 @@ test "[TXT009: consumeStatus reactively advances pen, wraps lines, and blits gly
 
 test "[TXT010: stepDialogue integrates DialogueBox edge-triggered ticks and updates text layer]" {
     var mock_char: [512]u32 = std.mem.zeroes([512]u32);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
@@ -457,7 +526,7 @@ test "[TXT010: stepDialogue integrates DialogueBox edge-triggered ticks and upda
 
 test "[TXT011: full dialogue game loop lifecycle stepping multiple pages to completion]" {
     var mock_char: [512]u32 = std.mem.zeroes([512]u32);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .base_tile = 0,
         .mock_char_buffer = &mock_char,
         .window = .{
@@ -535,7 +604,7 @@ test "[TXT011: full dialogue game loop lifecycle stepping multiple pages to comp
 
 test "[TXT012: explicit newline character resets pen_x and advances pen_y]" {
     var mock_char: [512]u32 = std.mem.zeroes([512]u32);
-    var layer = TextLayer.init(.{
+    var layer = try TextLayer.init(null, .{
         .base_tile = 0,
         .line_spacing = 3,
         .mock_char_buffer = &mock_char,
@@ -570,4 +639,92 @@ test "[TXT012: explicit newline character resets pen_x and advances pen_y]" {
     // Second 'A' advances pen_x to 8, pen_y remains 11.
     try std.testing.expectEqual(@as(u16, 8), layer.pen_x);
     try std.testing.expectEqual(@as(u16, 11), layer.pen_y);
+}
+
+test "[TXT013: automated BgVramManager CBB/SBB/BgId allocation for TextLayer]" {
+    var mgr = BgVramManager.init();
+    var mock_screen: [1024]u16 = std.mem.zeroes([1024]u16);
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+
+    // Layer 1: automated allocation
+    const layer1 = try TextLayer.init(&mgr, .{
+        .mock_screen_buffer = &mock_screen,
+        .mock_char_buffer = &mock_char,
+        .window = .{ .tile_w = 4, .tile_h = 2 },
+    });
+
+    try std.testing.expectEqual(hal.display.BgId.bg0, layer1.bg_id);
+    try std.testing.expectEqual(@as(u2, 0), layer1.charblock);
+    try std.testing.expectEqual(@as(u5, 8), layer1.screenblock);
+    try std.testing.expectEqual(@as(u2, 0), layer1.priority);
+
+    // Verify manager state:
+    // BG0 claimed
+    try std.testing.expect(mgr.bg_occupied[0]);
+    // Charblock 0 claimed (and SBB 0..7 marked occupied)
+    try std.testing.expect(mgr.cbb_occupied[0]);
+    for (0..8) |s| {
+        try std.testing.expect(mgr.sbb_occupied[s]);
+    }
+    // Screenblock 8 claimed and mapped
+    try std.testing.expect(mgr.sbb_occupied[8]);
+    try std.testing.expect(mgr.sbb_map_occupied[8]);
+
+    // Layer 2: automated allocation takes next available resources without conflict
+    var mock_screen2: [1024]u16 = std.mem.zeroes([1024]u16);
+    var mock_char2: [512]u32 = std.mem.zeroes([512]u32);
+    const layer2 = try TextLayer.init(&mgr, .{
+        .mock_screen_buffer = &mock_screen2,
+        .mock_char_buffer = &mock_char2,
+        .window = .{ .tile_w = 4, .tile_h = 2 },
+    });
+
+    try std.testing.expectEqual(hal.display.BgId.bg1, layer2.bg_id);
+    try std.testing.expectEqual(@as(u2, 2), layer2.charblock);
+    try std.testing.expectEqual(@as(u5, 9), layer2.screenblock);
+    try std.testing.expectEqual(@as(u2, 1), layer2.priority);
+}
+
+test "[TXT014: manual placement override and conflict detection with BgVramManager]" {
+    var mgr = BgVramManager.init();
+    var mock_screen: [1024]u16 = std.mem.zeroes([1024]u16);
+    var mock_char: [512]u32 = std.mem.zeroes([512]u32);
+
+    // Explicit manual placement on BG2, charblock 2, screenblock 28
+    const layer = try TextLayer.init(&mgr, .{
+        .bg_id = .bg2,
+        .priority = 3,
+        .manual_placement = .{
+            .charblock = 2,
+            .screenblock = 28,
+        },
+        .mock_screen_buffer = &mock_screen,
+        .mock_char_buffer = &mock_char,
+    });
+
+    try std.testing.expectEqual(hal.display.BgId.bg2, layer.bg_id);
+    try std.testing.expectEqual(@as(u2, 2), layer.charblock);
+    try std.testing.expectEqual(@as(u5, 28), layer.screenblock);
+    try std.testing.expectEqual(@as(u2, 3), layer.priority);
+
+    // Attempting to allocate another layer on the same manual screenblock should conflict
+    var mock_screen2: [1024]u16 = std.mem.zeroes([1024]u16);
+    try std.testing.expectError(error.Conflict, TextLayer.init(&mgr, .{
+        .bg_id = .bg1,
+        .manual_placement = .{
+            .charblock = 1,
+            .screenblock = 28, // Already occupied by layer
+        },
+        .mock_screen_buffer = &mock_screen2,
+    }));
+
+    // Attempting to allocate on already claimed bg2 should error
+    try std.testing.expectError(error.Conflict, TextLayer.init(&mgr, .{
+        .bg_id = .bg2,
+        .manual_placement = .{
+            .charblock = 1,
+            .screenblock = 20,
+        },
+        .mock_screen_buffer = &mock_screen2,
+    }));
 }

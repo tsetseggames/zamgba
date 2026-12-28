@@ -32,26 +32,14 @@ const DialogueDemoGame = struct {
         hal.MemorySections.PALRAM[0] = 0x18C6;
         hal.MemorySections.PALRAM[1] = 0x7FFF;
 
-        // Clear Tile 0 in Charblock 0 to ensure non-window tiles remain transparent/blank
-        const cb0: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(0)));
-        for (0..8) |i| {
-            cb0[i] = 0;
-        }
+        // Reset VRAM allocations and clear BG VRAM hardware memory
+        var vram_mgr = engine.BgVramManager.init();
+        vram_mgr.reset();
 
-        // Clear Screenblock 31 to zero (points to transparent Tile 0)
-        const sb31 = hal.display.getScreenblockPtr(31);
-        for (0..1024) |i| {
-            sb31[i] = 0;
-        }
-
-        // Configure TextLayer at bottom dialogue box area:
+        // Configure TextLayer at bottom dialogue box area using BgVramManager automated allocation:
         // Screen resolution: 30x20 tiles (240x160 px)
         // Text window: (2, 11) with size 26x7 tiles (208x56 px)
-        var text_layer = engine.TextLayer.init(.{
-            .bg_id = .bg0,
-            .priority = 0,
-            .charblock = 0,
-            .screenblock = 31,
+        var text_layer = try engine.TextLayer.init(&vram_mgr, .{
             .palette_bank = 0,
             .base_tile = 1,
             .line_spacing = 2,
@@ -74,9 +62,8 @@ const DialogueDemoGame = struct {
 
         dialogue_box.start(&PAGES);
 
-        // Configure Mode 0 and enable BG0
+        // Configure Mode 0 (TextLayer.init has already configured and enabled its BG channel)
         hal.display.setMode0();
-        hal.display.enableBgLayer(.bg0);
         hal.display.writeRegister();
 
         return .{

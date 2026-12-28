@@ -15,6 +15,10 @@ pub const ui_sprite = @import("ui_sprite.zig");
 pub const UiSprite = ui_sprite.UiSprite;
 pub const uiSprite = ui_sprite.uiSprite;
 
+pub const bg_vram = @import("bg_vram.zig");
+pub const BgVramManager = bg_vram.BgVramManager;
+pub const BgVramError = bg_vram.BgVramError;
+
 pub const tilemap = @import("tilemap.zig");
 pub const ScreenEntry = tilemap.ScreenEntry;
 pub const TileSet = tilemap.TileSet;
@@ -23,8 +27,6 @@ pub const TileMapLayer = tilemap.TileMapLayer;
 pub const TileData = tilemap.TileData;
 pub const Tile4bpp = tilemap.Tile4bpp;
 pub const Tile8bpp = tilemap.Tile8bpp;
-pub const BgVramManager = tilemap.BgVramManager;
-pub const BgVramError = tilemap.BgVramError;
 pub const mapSizeFromBgSize = tilemap.mapSizeFromBgSize;
 pub const EMPTY_TILE_INDEX = tilemap.EMPTY_TILE_INDEX;
 pub const Color = gfx2d.Color;
