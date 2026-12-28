@@ -33,6 +33,61 @@ pub const TextWindow = struct {
     }
 };
 
+/// Outcome status for compile-time or runtime page dimension validation.
+pub const PageFitStatus = enum {
+    ok,
+    line_width_overflow,
+    page_height_overflow,
+};
+
+/// Detailed measurement diagnostic for text page bounds validation.
+pub const PageValidationResult = struct {
+    status: PageFitStatus = .ok,
+    overflow_page: usize = 0,
+    overflow_line: usize = 0,
+    actual_pixels: u16 = 0,
+    limit_pixels: u16 = 0,
+};
+
+/// Validates whether all pages fit within the specified TextWindow and line spacing constraints without overflow.
+pub fn validatePages(
+    pages: []const []const u8,
+    comptime Font: type,
+    window: TextWindow,
+    line_spacing: u8,
+) PageValidationResult {
+    _ = pages;
+    _ = Font;
+    _ = window;
+    _ = line_spacing;
+    // TDD Red phase: stub returning .ok
+    return .{};
+}
+
+/// Compile-time assertion that all dialogue pages fit within the designated TextWindow dimensions.
+/// Triggers a descriptive @compileError if any line exceeds window width or total lines exceed window height.
+pub inline fn assertPagesFit(
+    comptime pages: []const []const u8,
+    comptime Font: type,
+    comptime window: TextWindow,
+    comptime line_spacing: u8,
+) void {
+    comptime {
+        const res = validatePages(pages, Font, window, line_spacing);
+        switch (res.status) {
+            .ok => {},
+            .line_width_overflow => @compileError(std.fmt.comptimePrint(
+                "Dialogue Page {d} Line {d} width overflow: requires {d}px, but window max width is {d}px",
+                .{ res.overflow_page, res.overflow_line, res.actual_pixels, res.limit_pixels },
+            )),
+            .page_height_overflow => @compileError(std.fmt.comptimePrint(
+                "Dialogue Page {d} height overflow: requires {d}px, but window max height is {d}px (too many '\\n')",
+                .{ res.overflow_page, res.actual_pixels, res.limit_pixels },
+            )),
+        }
+    }
+}
+
 /// Configuration options for Mode 0 background text layer.
 /// Configuration options for Mode 0 TextLayer allocation and formatting.
 pub const TextLayerOptions = struct {
@@ -727,4 +782,88 @@ test "[TXT014: manual placement override and conflict detection with BgVramManag
         },
         .mock_screen_buffer = &mock_screen2,
     }));
+}
+
+test "[TXT015: validatePages and assertPagesFit compile-time bounds validation]" {
+    const empty_bitmap = [_]u8{ 0, 0, 0, 0, 0, 0, 0, 0 };
+    const full_bitmap = [_]u8{ 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const MockFont = struct {
+        pub const line_height = 8;
+        pub fn getGlyph(cp: u21) ?Glyph {
+            if (cp == ' ') return .{
+                .width = 4,
+                .height = 8,
+                .advance_x = 4,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &empty_bitmap,
+            };
+            return .{
+                .width = 8,
+                .height = 8,
+                .advance_x = 8,
+                .offset_x = 0,
+                .offset_y = 0,
+                .bitmap = &full_bitmap,
+            };
+        }
+    };
+
+    // Window: 4x3 tiles => 32x24 pixels.
+    // Line height: 8, line_spacing: 2 => step = 10px.
+    // Max width: 32px (at most 4 chars of 8px width).
+    // Max height: 24px (Line 0: 0..8, Line 1: 10..18 <= 24; Line 2: 20..28 > 24 => at most 2 lines).
+    const window = TextWindow{ .tile_w = 4, .tile_h = 3 };
+
+    // Case 1: Valid pages
+    const valid_pages = [_][]const u8{
+        "1234\nABCD",
+        "OK",
+    };
+    const valid_res = validatePages(&valid_pages, MockFont, window, 2);
+    try std.testing.expectEqual(PageFitStatus.ok, valid_res.status);
+
+    // Verify comptime assertPagesFit passes on valid pages
+    assertPagesFit(&valid_pages, MockFont, window, 2);
+
+    // Case 2: Line width overflow (page 0 line 0 has 5 chars = 40px > 32px)
+    const wide_pages = [_][]const u8{
+        "12345",
+    };
+    const wide_res = validatePages(&wide_pages, MockFont, window, 2);
+    try std.testing.expectEqual(PageFitStatus.line_width_overflow, wide_res.status);
+    try std.testing.expectEqual(@as(usize, 0), wide_res.overflow_page);
+    try std.testing.expectEqual(@as(usize, 0), wide_res.overflow_line);
+    try std.testing.expectEqual(@as(u16, 40), wide_res.actual_pixels);
+    try std.testing.expectEqual(@as(u16, 32), wide_res.limit_pixels);
+
+    // Case 3: Line width overflow on second line (page 0 line 1 has 5 chars)
+    const wide_line1_pages = [_][]const u8{
+        "1234\n12345",
+    };
+    const wide_line1_res = validatePages(&wide_line1_pages, MockFont, window, 2);
+    try std.testing.expectEqual(PageFitStatus.line_width_overflow, wide_line1_res.status);
+    try std.testing.expectEqual(@as(usize, 0), wide_line1_res.overflow_page);
+    try std.testing.expectEqual(@as(usize, 1), wide_line1_res.overflow_line);
+    try std.testing.expectEqual(@as(u16, 40), wide_line1_res.actual_pixels);
+    try std.testing.expectEqual(@as(u16, 32), wide_line1_res.limit_pixels);
+
+    // Case 4: Page height overflow (3 lines requires 28px > 24px)
+    const tall_pages = [_][]const u8{
+        "1\n2\n3",
+    };
+    const tall_res = validatePages(&tall_pages, MockFont, window, 2);
+    try std.testing.expectEqual(PageFitStatus.page_height_overflow, tall_res.status);
+    try std.testing.expectEqual(@as(usize, 0), tall_res.overflow_page);
+    try std.testing.expectEqual(@as(u16, 28), tall_res.actual_pixels);
+    try std.testing.expectEqual(@as(u16, 24), tall_res.limit_pixels);
+
+    // Case 5: Overflow on later page (page 0 fits, page 1 overflows height)
+    const multi_pages = [_][]const u8{
+        "1234\nABCD",
+        "A\nB\nC",
+    };
+    const multi_res = validatePages(&multi_pages, MockFont, window, 2);
+    try std.testing.expectEqual(PageFitStatus.page_height_overflow, multi_res.status);
+    try std.testing.expectEqual(@as(usize, 1), multi_res.overflow_page);
 }
