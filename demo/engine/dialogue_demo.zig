@@ -62,10 +62,6 @@ const DialogueDemoGame = struct {
 
         dialogue_box.start(&PAGES);
 
-        // Configure Mode 0 (TextLayer.init has already configured and enabled its BG channel)
-        hal.display.setMode0();
-        hal.display.writeRegister();
-
         return .{
             .text_layer = text_layer,
             .dialogue_box = dialogue_box,
