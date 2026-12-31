@@ -357,6 +357,33 @@ pub fn build(b: *std.Build) void {
     dialogue_demo_rom.root_module.addImport(LibName, m);
     dialogue_demo_rom.root_module.addImport("font_ark12", font_ark12_mod);
 
+    // Build step: Automatically convert demo-dialogue LDtk asset to Zig
+    const dialogue_tileset_png = b.path("assets/tileset/dialogue-8x8-0001.png");
+
+    const convert_dialogue_stage = b.addRunArtifact(zurag_exe);
+    convert_dialogue_stage.addArg("tilemap");
+    convert_dialogue_stage.addArg("--input");
+    convert_dialogue_stage.addFileArg(b.path("assets/tileset/demo-dialogue.ldtk"));
+    convert_dialogue_stage.addFileInput(dialogue_tileset_png);
+    convert_dialogue_stage.addArg("--output");
+    const dialogue_stage_zig = convert_dialogue_stage.addOutputFileArg("dialogue_stage.zig");
+
+    const dialogue_stage_mod = b.createModule(.{
+        .root_source_file = dialogue_stage_zig,
+    });
+    dialogue_stage_mod.addImport("zamgba-engine", engine_module);
+    dialogue_stage_mod.addImport("zamgba-hal", hal_module);
+
+    var dialogue_showcase_rom = arm.addROM(b, .{
+        .optimize = optimize,
+        .name = "dialogue_showcase",
+        .root_source_file = b.path("demo/engine/dialogue_showcase.zig"),
+    });
+
+    dialogue_showcase_rom.root_module.addImport(LibName, m);
+    dialogue_showcase_rom.root_module.addImport("dialogue_stage", dialogue_stage_mod);
+    dialogue_showcase_rom.root_module.addImport("font_ark12", font_ark12_mod);
+
     // Unit tests are compiled and executed in host machine. Some
     // GBA-specific code, e.g., manipulation of registers, will not be
     // covered by unit tests.
