@@ -63,6 +63,12 @@ The Zamgba SDK provides high-level APIs for 2D games on the Game Boy Advance. It
 - [x] Interactive Demo ROMs: `hud_tilemap.gba`, `hud_sprite.gba`, `font_demo.gba`, `dialogue_demo.gba`
 - [x] Formally retired deprecated v0.2.0 prototypes (`flappy_tsetseg`, `flappy_tsetseg_streaming`)
 
+### Version 0.4.1: TextLayer Decoupled Palette & Dialogue Polish
+- [x] TextLayer color constants (`TextLayer.FG_COLOR_INDEX = 1`, `TextLayer.BG_COLOR_INDEX = 0`) replacing magic numbers in soft-rasterizer and window clear
+- [x] Decoupled background palette management: eliminated direct PALRAM manipulation and ad-hoc color overrides from `TextLayer`, standardizing on declarative `palette_bank` selection
+- [x] Assetized dialogue prompt cursor sprite (`icon-triangle-8x8-0001`) replacing hardcoded tile arrays in showcase demos
+- [x] Synchronized dialogue showcase text directly with `font_demo.csv` verified glyph assets
+
 ---
 
 ## 3. Version 0.4.0: UI, HUD, Typography & Dialogue System

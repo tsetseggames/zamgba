@@ -8,3 +8,7 @@ dlg_p1,ZamGBA Dialogue Engine Mode 0 TextLayer Demo,ZamGBA 对话引擎 Mode 0 �
 dlg_p2,Typewriter cadence is active. Press A to advance page!,打字机节奏已激活。按 A 键翻页！
 dlg_p3,Welcome to GBA! 1bpp font with zero RAM overhead.,欢迎来到 GBA 世界！ 1bpp 字体零内存开销。
 dlg_p4,The dialogue sequence has finished. Press B to restart!,对话序列已完成。按 B 键重新开始！
+sc_p1,ZamGBA 0.4.0 Showcase,你好！欢迎体验全新特性！
+sc_p2,64x64 Avatar & LDtk Map,全动态精灵与瓦片地图渲染
+sc_p3,Top-left animated HUD hearts,左上角界面：动画爱心显示
+sc_p4,Press A to cycle / B to reset,按 A 翻页，按 B 重新播放

@@ -52,6 +52,7 @@ Zamgba organizes demonstration ROMs into two complementary categories:
 | `[x]` | `hud_sprite` | `demo/engine/hud_sprite.zig` | `v0.4.0` | Screen-space Sprite UI (hearts, item counters) rendered via `engine.drawUi` ignoring world camera translation. |
 | `[x]` | `font_demo` | `demo/engine/font_demo.zig` | `v0.4.0` | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
 | `[x]` | `dialogue_demo` | `demo/engine/dialogue_demo.zig` | `v0.4.0` | Mode 0 typewriter dialogue box, multi-page pagination, and fast-forwarding via DialogueBox + TextLayer. |
+| `[x]` | `dialogue_showcase` | `demo/engine/dialogue_showcase.zig` | `v0.4.0` | Comprehensive v0.4.0 visual showcase: LDtk dialogue stage, 64×64 animated avatar, top-left HUD hearts, and Mode 0 bilingual soft-rendered text layer. |
 
 ### 2.3 Durable Showcase Demo (Full Game Architecture)
 

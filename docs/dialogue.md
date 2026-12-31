@@ -139,7 +139,10 @@ Zamgba exclusively standardizes on a **single unified text output paradigm**:
    - The Screenblock window ($W \times H$ tiles, e.g. $28 \times 4 = 112$ tiles) is populated once at initialization with sequential tile indices (`base_tile + 0`, `base_tile + 1`, ...) and `palette_bank`. The Screenblock remains static during typing.
    - Text rasterization occurs directly into the backing 4bpp Charblock tiles by computing the pixel offset `(pen_x, pen_y)`.
    - **Cross-Tile Boundary Blitting**: Because West/Latin fonts are proportional (e.g. `'i'` is 3px wide, `'W'` is 7px wide) and CJK fonts are larger than single hardware tiles (e.g. 12x12 or 16x16 px), glyphs frequently cross 8x8 tile boundaries. The soft-rasterizer uses bitwise shifts and bitwise OR masks to write glyph bits into adjacent tiles seamlessly.
-   - **Zero-Bake Palette Rule**: Pixel strokes are written strictly as palette color index `1`. Font color is selected entirely via `ScreenEntry.palette_bank` (0..15).
+   - **Zero-Bake Palette Rule & Color Constants**:
+     - `TextLayer.BG_COLOR_INDEX: u4 = 0`: The background color index within the chosen 4bpp palette bank. `clearWindow()` fills tile words with `BG_COLOR_INDEX`, representing transparent background on GBA tiled background layers.
+     - `TextLayer.FG_COLOR_INDEX: u4 = 1`: The text glyph foreground color index within the chosen 4bpp palette bank. The soft-rasterizer (`drawSubTilePixel`) renders font glyph pixels strictly as `FG_COLOR_INDEX`.
+     - **Decoupled Palette Ownership**: `TextLayer` intentionally avoids mutating hardware PALRAM directly. Colors are determined entirely by the active `palette_bank` (0..15) configured via `TextLayerOptions` or `text_layer.setPaletteBank(bank)`. Background colors remain centrally managed by the engine or tilemap to prevent unexpected cross-layer palette corruption.
    - **Automatic Alignment**: Both proportional Western fonts and CJK monospace fonts use the identical rasterizer. For CJK fonts, constant `advance_x` (e.g. 12px) guarantees crisp, automatic grid alignment without special-casing.
 
 ### 3.2 Hardware Registration & Options

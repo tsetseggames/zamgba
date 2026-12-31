@@ -53,9 +53,9 @@ pub const SpriteSheet = struct {
     pub fn loadPalette(self: *const SpriteSheet, bank: ?u4) void {
         const p = self.palette orelse return;
         if (self.bpp == .bpp4) {
-            palette.loadObjBank(bank orelse 0, p);
+            palette.palette_allocator.overrideBank(bank orelse 0, p) catch return;
         } else {
-            palette.loadObjColors(0, p);
+            palette.palette_allocator.alloc8Bpp(p) catch return;
         }
     }
 };
