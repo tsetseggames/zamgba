@@ -186,6 +186,9 @@ pub fn expandGlyphToTile(bitmap: []const u8, fg_color: u4) Tile4bpp {
 
 /// Mode 0 hardware text rendering layer managing screenblock entries and dynamic tile expansion.
 pub const TextLayer = struct {
+    pub const BG_COLOR_INDEX: u4 = 0;
+    pub const FG_COLOR_INDEX: u4 = 1;
+
     bg_id: hal.display.BgId = .bg0,
     charblock: u2 = 0,
     screenblock: u5 = 0,
@@ -320,14 +323,18 @@ pub const TextLayer = struct {
         const tile_count = @as(usize, self.window.tileCount());
         const start_word = @as(usize, self.base_tile) * 8;
         const total_words = tile_count * 8;
+        const clear_word: u32 = blk: {
+            const c = @as(u32, BG_COLOR_INDEX);
+            break :blk c | (c << 4) | (c << 8) | (c << 12) | (c << 16) | (c << 20) | (c << 24) | (c << 28);
+        };
         if (self.char_buffer) |buf| {
             if (start_word + total_words <= buf.len) {
-                @memset(buf[start_word .. start_word + total_words], 0);
+                @memset(buf[start_word .. start_word + total_words], clear_word);
             }
         } else if (hal.specs.is_gba_target) {
             const ptr: [*]volatile u32 = @ptrCast(@alignCast(hal.display.getCharblockPtr(self.charblock)));
             for (0..total_words) |i| {
-                ptr[start_word + i] = 0;
+                ptr[start_word + i] = clear_word;
             }
         }
         self.pen_x = 0;
@@ -346,7 +353,7 @@ pub const TextLayer = struct {
         const pixel_x_in_tile: u5 = @intCast(@as(usize, @intCast(px)) % 8);
         const pixel_y_in_tile = @as(usize, @intCast(py)) % 8;
         const word_idx = tile_idx * 8 + pixel_y_in_tile;
-        const pixel_mask: u32 = @as(u32, 1) << (pixel_x_in_tile * 4);
+        const pixel_mask: u32 = @as(u32, FG_COLOR_INDEX) << (pixel_x_in_tile * 4);
 
         if (self.char_buffer) |buf| {
             if (word_idx < buf.len) buf[word_idx] |= pixel_mask;
@@ -922,4 +929,9 @@ test "[TXT015: validatePages and assertPagesFit compile-time bounds validation]"
     const multi_res = validatePages(&multi_pages, MockFont, window, 2);
     try std.testing.expectEqual(PageFitStatus.page_height_overflow, multi_res.status);
     try std.testing.expectEqual(@as(usize, 1), multi_res.overflow_page);
+}
+
+test "[TXT016: TextLayer exposes BG_COLOR_INDEX and FG_COLOR_INDEX constants]" {
+    try std.testing.expectEqual(@as(u4, 0), TextLayer.BG_COLOR_INDEX);
+    try std.testing.expectEqual(@as(u4, 1), TextLayer.FG_COLOR_INDEX);
 }
