@@ -415,6 +415,7 @@ pub fn build(b: *std.Build) void {
     });
 
     dialogue_showcase_rom.root_module.addImport(LibName, m);
+    dialogue_showcase_rom.root_module.addImport("font_demo", texts_mod);
     dialogue_showcase_rom.root_module.addImport("dialogue_stage", dialogue_stage_mod);
     dialogue_showcase_rom.root_module.addImport("tsetseg_avatar", avatar_sprite_mod);
     dialogue_showcase_rom.root_module.addImport("heart_sprite", heart_sprite_mod);

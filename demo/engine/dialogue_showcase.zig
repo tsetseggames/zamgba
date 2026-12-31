@@ -6,6 +6,7 @@ const dialogue_stage = @import("dialogue_stage");
 const tsetseg_avatar = @import("tsetseg_avatar");
 const heart_sprite = @import("heart_sprite");
 const font_ark12 = @import("font_ark12");
+const texts = @import("font_demo");
 const Font = font_ark12.Font;
 
 const Fixed24_8 = engine.physics.Fixed24_8;
@@ -28,10 +29,10 @@ const TEXT_WINDOW = engine.TextWindow{
 const LINE_SPACING = 2;
 
 const PAGES = [_][]const u8{
-    "ZamGBA 0.4.0 Showcase\n你好！欢迎体验全新引擎！",
-    "64x64 Avatar & LDtk Map\n全动态精灵与瓦片地图渲染",
-    "Top-left animated HUD hearts\n左上角界面：动画爱心显示",
-    "Press A to cycle / B to reset\n按 A 翻页，按 B 重新播放",
+    texts.strings.en.sc_p1 ++ "\n" ++ texts.strings.zh.sc_p1,
+    texts.strings.en.sc_p2 ++ "\n" ++ texts.strings.zh.sc_p2,
+    texts.strings.en.sc_p3 ++ "\n" ++ texts.strings.zh.sc_p3,
+    texts.strings.en.sc_p4 ++ "\n" ++ texts.strings.zh.sc_p4,
 };
 
 // Validate at compile time that all dialogue pages strictly fit within window dimensions
@@ -111,7 +112,7 @@ const DialogueShowcaseGame = struct {
         // X=16 provides left-aligned layout above the dialogue box.
         const avatar = try engine.AnimatedSprite.init(
             &tsetseg_avatar.sheet,
-            .static,
+            .streaming,
             Fixed24_8.fromInt(16),
             Fixed24_8.fromInt(32),
             .{
