@@ -88,6 +88,7 @@ Zamgba includes over 20 standalone instructional and technical demo ROMs. Key hi
 
 | Demo ROM | Category | Highlights |
 | :--- | :--- | :--- |
+| **`dialogue_showcase`** | Engine | Comprehensive v0.4.0 visual showcase: LDtk dialogue stage, 64×64 animated avatar, top-left HUD hearts, and Mode 0 bilingual soft-rendered text layer. |
 | **`font_demo`** | Engine | Bilingual typography rendering (Ark Pixel 12px), auto word wrapping, and runtime localization switching. |
 | **`dialogue_demo`** | Engine | Mode 0 typewriter dialogue box, multi-page pagination, blinking prompt cursor sprite, and fast-forwarding via DialogueBox + TextLayer. |
 | **`hud_sprite`** | Engine | Screen-space animated Sprite UI (health hearts) rendered via `engine.drawUi` bypassing world camera translation. |
