@@ -392,6 +392,22 @@ pub fn build(b: *std.Build) void {
     avatar_sprite_mod.addImport("zamgba-engine", engine_module);
     avatar_sprite_mod.addImport("zamgba-hal", hal_module);
 
+    // Build step: Automatically convert 8x8 heart sprite asset to Zig
+    const convert_heart_sprite = b.addRunArtifact(zurag_exe);
+    convert_heart_sprite.addArg("sprite");
+    convert_heart_sprite.addArg("--png");
+    convert_heart_sprite.addFileArg(b.path("assets/heart-8x8-0001.png"));
+    convert_heart_sprite.addArg("--json");
+    convert_heart_sprite.addFileArg(b.path("assets/heart-8x8-0001.json"));
+    convert_heart_sprite.addArg("--output");
+    const heart_sprite_zig = convert_heart_sprite.addOutputFileArg("heart_sprite.zig");
+
+    const heart_sprite_mod = b.createModule(.{
+        .root_source_file = heart_sprite_zig,
+    });
+    heart_sprite_mod.addImport("zamgba-engine", engine_module);
+    heart_sprite_mod.addImport("zamgba-hal", hal_module);
+
     var dialogue_showcase_rom = arm.addROM(b, .{
         .optimize = optimize,
         .name = "dialogue_showcase",
@@ -401,6 +417,7 @@ pub fn build(b: *std.Build) void {
     dialogue_showcase_rom.root_module.addImport(LibName, m);
     dialogue_showcase_rom.root_module.addImport("dialogue_stage", dialogue_stage_mod);
     dialogue_showcase_rom.root_module.addImport("tsetseg_avatar", avatar_sprite_mod);
+    dialogue_showcase_rom.root_module.addImport("heart_sprite", heart_sprite_mod);
     dialogue_showcase_rom.root_module.addImport("font_ark12", font_ark12_mod);
 
     // Unit tests are compiled and executed in host machine. Some
