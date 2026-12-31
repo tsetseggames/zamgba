@@ -408,6 +408,22 @@ pub fn build(b: *std.Build) void {
     heart_sprite_mod.addImport("zamgba-engine", engine_module);
     heart_sprite_mod.addImport("zamgba-hal", hal_module);
 
+    // Build step: Automatically convert 8x8 triangle cursor sprite asset to Zig
+    const convert_cursor_sprite = b.addRunArtifact(zurag_exe);
+    convert_cursor_sprite.addArg("sprite");
+    convert_cursor_sprite.addArg("--png");
+    convert_cursor_sprite.addFileArg(b.path("assets/icon-triangle-8x8-0001.png"));
+    convert_cursor_sprite.addArg("--json");
+    convert_cursor_sprite.addFileArg(b.path("assets/icon-triangle-8x8-0001.json"));
+    convert_cursor_sprite.addArg("--output");
+    const cursor_sprite_zig = convert_cursor_sprite.addOutputFileArg("cursor_sprite.zig");
+
+    const cursor_sprite_mod = b.createModule(.{
+        .root_source_file = cursor_sprite_zig,
+    });
+    cursor_sprite_mod.addImport("zamgba-engine", engine_module);
+    cursor_sprite_mod.addImport("zamgba-hal", hal_module);
+
     var dialogue_showcase_rom = arm.addROM(b, .{
         .optimize = optimize,
         .name = "dialogue_showcase",
@@ -419,6 +435,7 @@ pub fn build(b: *std.Build) void {
     dialogue_showcase_rom.root_module.addImport("dialogue_stage", dialogue_stage_mod);
     dialogue_showcase_rom.root_module.addImport("tsetseg_avatar", avatar_sprite_mod);
     dialogue_showcase_rom.root_module.addImport("heart_sprite", heart_sprite_mod);
+    dialogue_showcase_rom.root_module.addImport("cursor_sprite", cursor_sprite_mod);
     dialogue_showcase_rom.root_module.addImport("font_ark12", font_ark12_mod);
 
     // Unit tests are compiled and executed in host machine. Some

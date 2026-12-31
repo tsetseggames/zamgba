@@ -5,6 +5,7 @@ const engine = zamgba.engine;
 const dialogue_stage = @import("dialogue_stage");
 const tsetseg_avatar = @import("tsetseg_avatar");
 const heart_sprite = @import("heart_sprite");
+const cursor_sprite = @import("cursor_sprite");
 const font_ark12 = @import("font_ark12");
 const texts = @import("font_demo");
 const Font = font_ark12.Font;
@@ -44,26 +45,13 @@ comptime {
 const CURSOR_X: i32 = 214;
 const CURSOR_Y: i32 = 136;
 
-// 8x8 4bpp tile data for downward-pointing prompt cursor (▼)
-const TRIANGLE_TILE = [8]u32{
-    0x00000000,
-    0x01111110,
-    0x00111100,
-    0x00011000,
-    0x00000000,
-    0x00000000,
-    0x00000000,
-    0x00000000,
-};
-
 const DialogueShowcaseGame = struct {
     bg_layer: engine.TileMapLayer,
     text_layer: engine.TextLayer,
     dialogue_box: engine.DialogueBox,
     avatar: engine.AnimatedSprite,
     hearts: [3]engine.AnimatedSprite,
-    cursor_sprite: engine.StaticSprite,
-    blink_timer: u8 = 0,
+    cursor: engine.AnimatedSprite,
     input: engine.input.InputState = .{},
 
     pub fn init() !DialogueShowcaseGame {
@@ -81,10 +69,6 @@ const DialogueShowcaseGame = struct {
         );
 
         // 2. Set up text layer on BG0 (depth priority 0)
-        // Background palette bank 4: Color 0 is transparent (0x0000), Color 1 is dark plum text (0x2048)
-        hal.MemorySections.PALRAM[4 * 16] = 0x0000;
-        hal.MemorySections.PALRAM[4 * 16 + 1] = 0x2048;
-
         var text_layer = try engine.TextLayer.init(&vram_mgr, .{
             .bg_id = .bg0,
             .priority = 0,
@@ -94,6 +78,8 @@ const DialogueShowcaseGame = struct {
             .window = TEXT_WINDOW,
         });
         text_layer.initWindow();
+        // Background palette bank 4: Color 0 is transparent (0x0000), Color 1 is dark plum text (0x2048)
+        text_layer.setPalette(&[_]u16{ 0x0000, 0x2048 });
 
         var dialogue_box = engine.DialogueBox.init(.{
             .char_delay_frames = 2,
@@ -102,14 +88,10 @@ const DialogueShowcaseGame = struct {
         });
         dialogue_box.start(&PAGES);
 
-        // 3. Load shared 8-bpp sprite palette into OBJ PALRAM
-        for (tsetseg_avatar.palette, 0..) |color, i| {
-            hal.MemorySections.OBJ_PALRAM[i] = color;
-        }
-
-        // 4. Position 64x64 animated avatar above the dialogue box on the left:
+        // 3. Position 64x64 animated avatar above the dialogue box on the left:
         // Dialogue box starts at Y=96, so Y=32 puts bottom edge at Y=96.
         // X=16 provides left-aligned layout above the dialogue box.
+        // AnimatedSprite automatically uploads its 8-bpp palette to OBJ PALRAM.
         const avatar = try engine.AnimatedSprite.init(
             &tsetseg_avatar.sheet,
             .streaming,
@@ -117,7 +99,6 @@ const DialogueShowcaseGame = struct {
             Fixed24_8.fromInt(32),
             .{
                 .priority = 1,
-                .palette_bank = 0,
             },
         );
 
@@ -154,27 +135,15 @@ const DialogueShowcaseGame = struct {
             );
         }
 
-        // 6. Allocate and upload downward triangle prompt cursor sprite (▼)
-        const cursor_alloc = try engine.gfx2d.vram_allocator.allocUnits(1);
-        const cursor_tile_index = cursor_alloc.tile_index;
-
-        // Bank 15, Color 1: Dark plum prompt cursor foreground (0x2048)
-        hal.MemorySections.OBJ_PALRAM[15 * 16 + 1] = 0x2048;
-
-        const obj_vram32: [*]volatile u32 = @ptrCast(@alignCast(hal.MemorySections.OBJ_VRAM));
-        for (TRIANGLE_TILE, 0..) |word, i| {
-            obj_vram32[@as(usize, cursor_tile_index) * 8 + i] = word;
-        }
-
-        const cursor_sprite = try engine.StaticSprite.init(
+        // 5. Initialize animated downward triangle prompt cursor sprite (▼)
+        const cursor = try engine.AnimatedSprite.init(
+            &cursor_sprite.sheet,
+            .static,
             Fixed24_8.fromInt(CURSOR_X),
             Fixed24_8.fromInt(CURSOR_Y),
-            8,
-            8,
             .{
-                .tile_index = cursor_tile_index,
-                .palette_bank = 15,
                 .priority = 0,
+                .palette_bank = 0,
             },
         );
 
@@ -184,7 +153,7 @@ const DialogueShowcaseGame = struct {
             .dialogue_box = dialogue_box,
             .avatar = avatar,
             .hearts = hearts,
-            .cursor_sprite = cursor_sprite,
+            .cursor = cursor,
         };
     }
 
@@ -207,13 +176,11 @@ const DialogueShowcaseGame = struct {
         // Display prompt cursor when dialogue is waiting for user confirmation or finished
         const show_cursor = self.dialogue_box.isWaitingPrompt() or self.dialogue_box.isFinished();
         if (show_cursor) {
-            self.blink_timer +%= 1;
-            // Blink cursor: visible for 16 frames, hidden for 16 frames
-            if ((self.blink_timer & 16) == 0) {
-                engine.drawUi(engine.uiSprite(&self.cursor_sprite));
-            }
+            self.cursor.update();
+            engine.drawUi(engine.uiSprite(&self.cursor));
         } else {
-            self.blink_timer = 0;
+            self.cursor.current_frame = 0;
+            self.cursor.frame_timer = 0;
         }
 
         // Restart dialogue sequence on B press when at the end of dialogue

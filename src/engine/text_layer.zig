@@ -446,8 +446,15 @@ pub const TextLayer = struct {
 
     /// Updates the colors for this TextLayer's background palette bank.
     pub fn setPalette(self: *TextLayer, colors: []const u16) void {
-        _ = self;
-        _ = colors;
+        if (self.palette_buffer) |buf| {
+            const start_idx = @as(usize, self.palette_bank) * 16;
+            const count = @min(colors.len, 16);
+            for (0..count) |i| {
+                buf[start_idx + i] = colors[i];
+            }
+        } else {
+            palette_mod.loadBgBank(self.palette_bank, colors);
+        }
     }
 };
 

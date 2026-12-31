@@ -190,15 +190,17 @@ fn loadObjColorsToBuffer(start_color_index: u9, colors: []const u16, pal_buffer:
 
 /// Loads a 16-color palette slice into a specific 4-bpp Background palette bank (0..15).
 pub fn loadBgBank(bank: u4, colors: []const u16) void {
-    _ = bank;
-    _ = colors;
+    if (comptime !hal.specs.is_gba_target) return;
+    loadBgBankToBuffer(bank, colors, hal.MemorySections.PALRAM);
 }
 
 /// Internal buffer-backed implementation for loading into a Background palette bank.
-pub fn loadBgBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16) void {
-    _ = bank;
-    _ = colors;
-    _ = pal_buffer;
+fn loadBgBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16) void {
+    const start_idx = @as(usize, bank) * 16;
+    const count = @min(colors.len, 16);
+    for (0..count) |i| {
+        pal_buffer[start_idx + i] = colors[i];
+    }
 }
 
 // ====================================================================
