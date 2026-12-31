@@ -69,20 +69,16 @@ const DialogueShowcaseGame = struct {
         );
 
         // 2. Set up text layer on BG0 (depth priority 0)
+        // Reuses bg_layer's background palette bank 0 (AAP-64 color 0 is transparent, color 1 is dark plum outline/text).
         var text_layer = try engine.TextLayer.init(&vram_mgr, .{
             .bg_id = .bg0,
             .priority = 0,
-            .palette_bank = 4,
+            .palette_bank = 0,
             .base_tile = 1,
             .line_spacing = LINE_SPACING,
             .window = TEXT_WINDOW,
         });
         text_layer.initWindow();
-        // Background palette bank 4: Color 0 is transparent (0x0000), Color 1 is dark plum text (0x2048)
-        text_layer.setPalette(&[_]engine.Color{
-            engine.Color.fromBgr555(0x0000),
-            engine.Color.fromBgr555(0x2048),
-        });
 
         var dialogue_box = engine.DialogueBox.init(.{
             .char_delay_frames = 2,

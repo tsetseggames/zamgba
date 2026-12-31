@@ -7,8 +7,6 @@ const DialogueBox = dialogue_mod.DialogueBox;
 const DialogueUpdateStatus = dialogue_mod.DialogueUpdateStatus;
 const InputState = @import("input.zig").InputState;
 const font_mod = @import("gfx2d/font.zig");
-const palette_mod = @import("palette.zig");
-const Color = @import("gfx2d/color.zig").Color;
 const text_layer = @This();
 pub const Glyph = font_mod.Glyph;
 pub const ScreenEntry = tilemap.ScreenEntry;
@@ -157,7 +155,6 @@ pub const TextLayerOptions = struct {
     /// Optional mock buffers for unit tests on host machines.
     mock_screen_buffer: ?[]u16 = null,
     mock_char_buffer: ?[]u32 = null,
-    mock_palette_buffer: ?[]u16 = null,
 };
 
 /// Expands a single 8-pixel 1bpp row bitmask into a 32-bit GBA 4bpp row word.
@@ -201,7 +198,6 @@ pub const TextLayer = struct {
     pen_y: u16 = 0,
     screen_buffer: ?[]u16 = null,
     char_buffer: ?[]u32 = null,
-    palette_buffer: ?[]u16 = null,
 
     pub const validatePages = text_layer.validatePages;
     pub const assertPagesFit = text_layer.assertPagesFit;
@@ -255,7 +251,7 @@ pub const TextLayer = struct {
                 cbb = try mgr.allocateCharblock();
                 sbb = try mgr.allocateScreenblocks(.size_32x32);
             } else {
-                if (options.mock_screen_buffer != null or options.mock_char_buffer != null or options.mock_palette_buffer != null) {
+                if (options.mock_screen_buffer != null or options.mock_char_buffer != null) {
                     cbb = 0;
                     sbb = 0;
                 } else {
@@ -290,7 +286,6 @@ pub const TextLayer = struct {
             .window = options.window,
             .screen_buffer = options.mock_screen_buffer,
             .char_buffer = options.mock_char_buffer,
-            .palette_buffer = options.mock_palette_buffer,
         };
     }
 
@@ -443,19 +438,6 @@ pub const TextLayer = struct {
 
     pub fn setPaletteBank(self: *TextLayer, bank: u4) void {
         self.palette_bank = bank;
-    }
-
-    /// Updates the colors for this TextLayer's background palette bank.
-    pub fn setPalette(self: *TextLayer, colors: []const Color) void {
-        if (self.palette_buffer) |buf| {
-            const start_idx = @as(usize, self.palette_bank) * 16;
-            const count = @min(colors.len, 16);
-            for (0..count) |i| {
-                buf[start_idx + i] = colors[i].toBgr555();
-            }
-        } else {
-            palette_mod.loadBgBank(self.palette_bank, colors);
-        }
     }
 };
 
@@ -940,23 +922,4 @@ test "[TXT015: validatePages and assertPagesFit compile-time bounds validation]"
     const multi_res = validatePages(&multi_pages, MockFont, window, 2);
     try std.testing.expectEqual(PageFitStatus.page_height_overflow, multi_res.status);
     try std.testing.expectEqual(@as(usize, 1), multi_res.overflow_page);
-}
-
-test "[TXT016: TextLayer.setPalette updates background palette colors]" {
-    var mock_pal: [256]u16 = @splat(0);
-    var layer = try TextLayer.init(null, .{
-        .palette_bank = 4,
-        .mock_palette_buffer = &mock_pal,
-        .mock_screen_buffer = &[_]u16{},
-    });
-
-    const colors = [_]Color{
-        Color.fromBgr555(0x1234),
-        Color.fromBgr555(0x5678),
-    };
-    layer.setPalette(&colors);
-
-    // Bank 4 starts at index 64 (4 * 16)
-    try std.testing.expectEqual(@as(u16, 0x1234), mock_pal[64]);
-    try std.testing.expectEqual(@as(u16, 0x5678), mock_pal[65]);
 }
