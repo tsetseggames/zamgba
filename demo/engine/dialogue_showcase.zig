@@ -79,7 +79,10 @@ const DialogueShowcaseGame = struct {
         });
         text_layer.initWindow();
         // Background palette bank 4: Color 0 is transparent (0x0000), Color 1 is dark plum text (0x2048)
-        text_layer.setPalette(&[_]u16{ 0x0000, 0x2048 });
+        text_layer.setPalette(&[_]engine.Color{
+            engine.Color.fromBgr555(0x0000),
+            engine.Color.fromBgr555(0x2048),
+        });
 
         var dialogue_box = engine.DialogueBox.init(.{
             .char_delay_frames = 2,

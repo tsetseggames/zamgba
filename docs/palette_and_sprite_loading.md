@@ -60,11 +60,14 @@ This presents two major issues:
 ```zig
 pub const palette = struct {
     /// Loads a 16-color palette slice into a specific 4-bpp OBJ palette bank (0..15).
-    pub fn loadObjBank(bank: u4, colors: []const u16) void;
+    pub fn loadObjBank(bank: u4, colors: []const Color) void;
 
     /// Loads raw colors into OBJ PALRAM starting at a specific color index offset (0..255).
     /// Used for 8-bpp palettes (256 colors) or partial custom slices.
-    pub fn loadObjColors(start_color_index: u9, colors: []const u16) void;
+    pub fn loadObjColors(start_color_index: u9, colors: []const Color) void;
+
+    /// Loads a 16-color palette slice into a specific 4-bpp Background palette bank (0..15).
+    pub fn loadBgBank(bank: u4, colors: []const Color) void;
 };
 ```
 

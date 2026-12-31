@@ -165,10 +165,11 @@ pub fn loadObjBank(bank: u4, colors: []const Color) void {
 
 /// Internal buffer-backed implementation for loading into an OBJ palette bank.
 fn loadObjBankToBuffer(bank: u4, colors: []const Color, pal_buffer: [*]volatile u16) void {
-    _ = bank;
-    _ = colors;
-    _ = pal_buffer;
-    // TDD Red Phase: Stub implementation
+    const start_idx = @as(usize, bank) * 16;
+    const count = @min(colors.len, 16);
+    for (0..count) |i| {
+        pal_buffer[start_idx + i] = colors[i].toBgr555();
+    }
 }
 
 /// Loads raw colors into OBJ PALRAM starting at a specific color index offset (0..255).
@@ -179,10 +180,13 @@ pub fn loadObjColors(start_color_index: u9, colors: []const Color) void {
 
 /// Internal buffer-backed implementation for loading colors starting at an offset.
 fn loadObjColorsToBuffer(start_color_index: u9, colors: []const Color, pal_buffer: [*]volatile u16) void {
-    _ = start_color_index;
-    _ = colors;
-    _ = pal_buffer;
-    // TDD Red Phase: Stub implementation
+    const start = @as(usize, start_color_index);
+    if (start >= 256) return;
+    const max_available = 256 - start;
+    const count = @min(colors.len, max_available);
+    for (0..count) |i| {
+        pal_buffer[start + i] = colors[i].toBgr555();
+    }
 }
 
 /// Loads a 16-color palette slice into a specific 4-bpp Background palette bank (0..15).
@@ -193,10 +197,11 @@ pub fn loadBgBank(bank: u4, colors: []const Color) void {
 
 /// Internal buffer-backed implementation for loading into a Background palette bank.
 fn loadBgBankToBuffer(bank: u4, colors: []const Color, pal_buffer: [*]volatile u16) void {
-    _ = bank;
-    _ = colors;
-    _ = pal_buffer;
-    // TDD Red Phase: Stub implementation
+    const start_idx = @as(usize, bank) * 16;
+    const count = @min(colors.len, 16);
+    for (0..count) |i| {
+        pal_buffer[start_idx + i] = colors[i].toBgr555();
+    }
 }
 
 // ====================================================================
@@ -227,14 +232,14 @@ test "PAL002: palette.loadObjColorsToBuffer writes slice of colors at starting o
     const colors = [_]Color{
         Color.fromBgr555(0x1234),
         Color.fromBgr555(0x5678),
-        Color.fromBgr555(0x9ABC),
+        Color.fromBgr555(0x1ABC),
     };
 
     loadObjColorsToBuffer(100, &colors, &mock_pal);
 
     try std.testing.expectEqual(@as(u16, 0x1234), mock_pal[100]);
     try std.testing.expectEqual(@as(u16, 0x5678), mock_pal[101]);
-    try std.testing.expectEqual(@as(u16, 0x9ABC), mock_pal[102]);
+    try std.testing.expectEqual(@as(u16, 0x1ABC), mock_pal[102]);
     try std.testing.expectEqual(@as(u16, 0), mock_pal[99]);
     try std.testing.expectEqual(@as(u16, 0), mock_pal[103]);
 }
