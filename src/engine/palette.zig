@@ -1,5 +1,6 @@
 const std = @import("std");
 const hal = @import("zamgba-hal");
+const Color = @import("gfx2d/color.zig").Color;
 
 const TOTAL_BANKS = hal.specs.Palette.TOTAL_BANKS;
 const COLORS_PER_BANK = hal.specs.Palette.COLORS_PER_BANK;
@@ -157,50 +158,45 @@ pub var palette_allocator: PaletteAllocator = PaletteAllocator.init(
 );
 
 /// Loads a 16-color palette slice into a specific 4-bpp OBJ palette bank (0..15).
-pub fn loadObjBank(bank: u4, colors: []const u16) void {
+pub fn loadObjBank(bank: u4, colors: []const Color) void {
     if (comptime !hal.specs.is_gba_target) return;
     loadObjBankToBuffer(bank, colors, hal.MemorySections.OBJ_PALRAM);
 }
 
 /// Internal buffer-backed implementation for loading into an OBJ palette bank.
-fn loadObjBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16) void {
-    const start_idx = @as(usize, bank) * 16;
-    const count = @min(colors.len, 16);
-    for (0..count) |i| {
-        pal_buffer[start_idx + i] = colors[i];
-    }
+fn loadObjBankToBuffer(bank: u4, colors: []const Color, pal_buffer: [*]volatile u16) void {
+    _ = bank;
+    _ = colors;
+    _ = pal_buffer;
+    // TDD Red Phase: Stub implementation
 }
 
 /// Loads raw colors into OBJ PALRAM starting at a specific color index offset (0..255).
-pub fn loadObjColors(start_color_index: u9, colors: []const u16) void {
+pub fn loadObjColors(start_color_index: u9, colors: []const Color) void {
     if (comptime !hal.specs.is_gba_target) return;
     loadObjColorsToBuffer(start_color_index, colors, hal.MemorySections.OBJ_PALRAM);
 }
 
 /// Internal buffer-backed implementation for loading colors starting at an offset.
-fn loadObjColorsToBuffer(start_color_index: u9, colors: []const u16, pal_buffer: [*]volatile u16) void {
-    const start = @as(usize, start_color_index);
-    if (start >= 256) return;
-    const max_available = 256 - start;
-    const count = @min(colors.len, max_available);
-    for (0..count) |i| {
-        pal_buffer[start + i] = colors[i];
-    }
+fn loadObjColorsToBuffer(start_color_index: u9, colors: []const Color, pal_buffer: [*]volatile u16) void {
+    _ = start_color_index;
+    _ = colors;
+    _ = pal_buffer;
+    // TDD Red Phase: Stub implementation
 }
 
 /// Loads a 16-color palette slice into a specific 4-bpp Background palette bank (0..15).
-pub fn loadBgBank(bank: u4, colors: []const u16) void {
+pub fn loadBgBank(bank: u4, colors: []const Color) void {
     if (comptime !hal.specs.is_gba_target) return;
     loadBgBankToBuffer(bank, colors, hal.MemorySections.PALRAM);
 }
 
 /// Internal buffer-backed implementation for loading into a Background palette bank.
-fn loadBgBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16) void {
-    const start_idx = @as(usize, bank) * 16;
-    const count = @min(colors.len, 16);
-    for (0..count) |i| {
-        pal_buffer[start_idx + i] = colors[i];
-    }
+fn loadBgBankToBuffer(bank: u4, colors: []const Color, pal_buffer: [*]volatile u16) void {
+    _ = bank;
+    _ = colors;
+    _ = pal_buffer;
+    // TDD Red Phase: Stub implementation
 }
 
 // ====================================================================
@@ -209,11 +205,11 @@ fn loadBgBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16
 
 test "PAL001: palette.loadObjBankToBuffer writes 16 colors to target bank" {
     var mock_pal: [256]u16 = @splat(0);
-    const colors = [_]u16{
-        0x0001, 0x0002, 0x0003, 0x0004,
-        0x0005, 0x0006, 0x0007, 0x0008,
-        0x0009, 0x000A, 0x000B, 0x000C,
-        0x000D, 0x000E, 0x000F, 0x0010,
+    const colors = [_]Color{
+        Color.fromBgr555(0x0001), Color.fromBgr555(0x0002), Color.fromBgr555(0x0003), Color.fromBgr555(0x0004),
+        Color.fromBgr555(0x0005), Color.fromBgr555(0x0006), Color.fromBgr555(0x0007), Color.fromBgr555(0x0008),
+        Color.fromBgr555(0x0009), Color.fromBgr555(0x000A), Color.fromBgr555(0x000B), Color.fromBgr555(0x000C),
+        Color.fromBgr555(0x000D), Color.fromBgr555(0x000E), Color.fromBgr555(0x000F), Color.fromBgr555(0x0010),
     };
 
     loadObjBankToBuffer(2, &colors, &mock_pal);
@@ -228,7 +224,11 @@ test "PAL001: palette.loadObjBankToBuffer writes 16 colors to target bank" {
 
 test "PAL002: palette.loadObjColorsToBuffer writes slice of colors at starting offset" {
     var mock_pal: [256]u16 = @splat(0);
-    const colors = [_]u16{ 0x1234, 0x5678, 0x9ABC };
+    const colors = [_]Color{
+        Color.fromBgr555(0x1234),
+        Color.fromBgr555(0x5678),
+        Color.fromBgr555(0x9ABC),
+    };
 
     loadObjColorsToBuffer(100, &colors, &mock_pal);
 
@@ -405,11 +405,11 @@ test "PAL012: PaletteAllocator.overrideBank returns PaletteTooLarge when colors 
 
 test "PAL013: palette.loadBgBankToBuffer writes 16 colors to target background palette bank" {
     var mock_pal: [256]u16 = @splat(0);
-    const colors = [_]u16{
-        0x1001, 0x1002, 0x1003, 0x1004,
-        0x1005, 0x1006, 0x1007, 0x1008,
-        0x1009, 0x100A, 0x100B, 0x100C,
-        0x100D, 0x100E, 0x100F, 0x1010,
+    const colors = [_]Color{
+        Color.fromBgr555(0x1001), Color.fromBgr555(0x1002), Color.fromBgr555(0x1003), Color.fromBgr555(0x1004),
+        Color.fromBgr555(0x1005), Color.fromBgr555(0x1006), Color.fromBgr555(0x1007), Color.fromBgr555(0x1008),
+        Color.fromBgr555(0x1009), Color.fromBgr555(0x100A), Color.fromBgr555(0x100B), Color.fromBgr555(0x100C),
+        Color.fromBgr555(0x100D), Color.fromBgr555(0x100E), Color.fromBgr555(0x100F), Color.fromBgr555(0x1010),
     };
 
     loadBgBankToBuffer(4, &colors, &mock_pal);
