@@ -188,6 +188,19 @@ fn loadObjColorsToBuffer(start_color_index: u9, colors: []const u16, pal_buffer:
     }
 }
 
+/// Loads a 16-color palette slice into a specific 4-bpp Background palette bank (0..15).
+pub fn loadBgBank(bank: u4, colors: []const u16) void {
+    _ = bank;
+    _ = colors;
+}
+
+/// Internal buffer-backed implementation for loading into a Background palette bank.
+pub fn loadBgBankToBuffer(bank: u4, colors: []const u16, pal_buffer: [*]volatile u16) void {
+    _ = bank;
+    _ = colors;
+    _ = pal_buffer;
+}
+
 // ====================================================================
 // Unit Tests (TDD Red Phase)
 // ====================================================================
@@ -386,4 +399,24 @@ test "PAL012: PaletteAllocator.overrideBank returns PaletteTooLarge when colors 
     var alloc = PaletteAllocator.init(null);
     const too_many_colors: [17]u16 = @splat(0x1234);
     try std.testing.expectError(error.PaletteTooLarge, alloc.overrideBank(0, &too_many_colors));
+}
+
+test "PAL013: palette.loadBgBankToBuffer writes 16 colors to target background palette bank" {
+    var mock_pal: [256]u16 = @splat(0);
+    const colors = [_]u16{
+        0x1001, 0x1002, 0x1003, 0x1004,
+        0x1005, 0x1006, 0x1007, 0x1008,
+        0x1009, 0x100A, 0x100B, 0x100C,
+        0x100D, 0x100E, 0x100F, 0x1010,
+    };
+
+    loadBgBankToBuffer(4, &colors, &mock_pal);
+
+    // Bank 4 starts at index 64 (4 * 16)
+    try std.testing.expectEqual(@as(u16, 0x1001), mock_pal[64]);
+    try std.testing.expectEqual(@as(u16, 0x1010), mock_pal[79]);
+    // Other banks should remain untouched
+    try std.testing.expectEqual(@as(u16, 0), mock_pal[0]);
+    try std.testing.expectEqual(@as(u16, 0), mock_pal[63]);
+    try std.testing.expectEqual(@as(u16, 0), mock_pal[80]);
 }
