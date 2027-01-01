@@ -2,7 +2,7 @@
 
 ## Why GBA and Zig?
 
-[Zamgba](https://github.com/fuzhouch/zamgba) was born out of a desire to learn how to program directly for the [Game Boy Advance](https://en.wikipedia.org/wiki/Game_Boy_Advance) and develop hobby retro video games targeting real hardware.
+[Zamgba](https://github.com/tsetseggames/zamgba) was born out of a desire to learn how to program directly for the [Game Boy Advance](https://en.wikipedia.org/wiki/Game_Boy_Advance) and develop hobby retro video games targeting real hardware.
 
 ### From Fantasy Consoles to Real Silicon
 
